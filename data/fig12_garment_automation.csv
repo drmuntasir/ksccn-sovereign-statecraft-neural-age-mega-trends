@@ -1,0 +1,4 @@
+scenario,scenario_description,total_workers,displaced_women,displaced_men,retained_workers,total_displaced,total_displaced_pct,women_share_of_displaced_pct,source,notes
+Partial Automation,Current Trend,1500,338,168,994,506,33.7,66.8,CoderLegion Factory Process Simulation; Centre for Policy Dialogue (CPD),"Process-level simulation of a 1,500-worker ready-made garment factory."
+Advanced Automation + AI,Crosses 50% threshold,1500,581,295,624,876,58.4,66.3,CoderLegion Factory Process Simulation; Centre for Policy Dialogue (CPD),"Process-level simulation of a 1,500-worker ready-made garment factory."
+Near-Full Automation,Theoretical Max,1500,739,387,374,1126,75.1,65.6,CoderLegion Factory Process Simulation; Centre for Policy Dialogue (CPD),"Process-level simulation of a 1,500-worker ready-made garment factory."

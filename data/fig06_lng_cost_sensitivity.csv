@@ -1,0 +1,4 @@
+price_regime,lng_price_usd_per_mmbtu,liquid_cooling_cost_usd_million_per_year,air_cooling_cost_usd_million_per_year,foreign_exchange_saved_usd_million_per_year,ccgt_heat_rate_mmbtu_per_mwh,source,notes
+Pre-Shock Baseline,10,5.45,7.89,2.44,7.0,Nepal Economic Forum; IMDA Singapore (SS 726:2026); Prothom Alo; Centre for Policy Dialogue (CPD); The Daily Star,"Marginal annual imported LNG fuel cost, assuming a 7.0 MMBtu/MWh combined-cycle gas turbine."
+Post-Hormuz Spot Avg,16.5,9,13.02,4.02,7.0,Nepal Economic Forum; IMDA Singapore (SS 726:2026); Prothom Alo; Centre for Policy Dialogue (CPD); The Daily Star,"Marginal annual imported LNG fuel cost, assuming a 7.0 MMBtu/MWh combined-cycle gas turbine."
+Wartime Spot Spike,28,15.27,22.1,6.83,7.0,Nepal Economic Forum; IMDA Singapore (SS 726:2026); Prothom Alo; Centre for Policy Dialogue (CPD); The Daily Star,"Marginal annual imported LNG fuel cost, assuming a 7.0 MMBtu/MWh combined-cycle gas turbine."

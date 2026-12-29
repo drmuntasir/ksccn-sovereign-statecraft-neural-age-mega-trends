@@ -1,0 +1,1749 @@
+<!DOCTYPE html><html lang="en" data-theme="light"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function(){'use strict';function k(c){c=Number(c.replace(/px$/,""));return Number.isFinite(c)?c:0}var m=new Set("SCRIPT STYLE TEMPLATE LINK META NOSCRIPT".split(" "));function n(c){var a=[],b=e=>{for(let f of e.children)m.has(f.tagName.toUpperCase())||(window.getComputedStyle(f).display==="contents"?b(f):a.push(f))};b(c);return a};var p={scrollY:0,paddingBottom:0,borderBottomWidth:0},q=0,r=0;
+function t(c=!1){var a=document.body;var b=document.documentElement;b=Math.max(a.scrollHeight,a.offsetHeight,b.offsetHeight,b.scrollHeight);var e=!!window.__gdmMeasureContentHeight;if(e){var f=[];for(h of n(a)){var g=h.getBoundingClientRect();let l=window.getComputedStyle(h);(l.position==="absolute"||l.position==="fixed")&&g.width<=1&&g.height<=1||f.push({bottom:g.bottom,width:g.width,height:g.height,marginBottom:k(l.marginBottom),h:l.position==="fixed"})}var h=f}else h=[];e?(a=window.getComputedStyle(a),
+a={scrollY:window.scrollY||0,paddingBottom:k(a.paddingBottom),borderBottomWidth:k(a.borderBottomWidth)}):a=p;if(e){e=a.paddingBottom===0&&a.borderBottomWidth===0;f=0;g=!1;for(var d of h){if(d.h)continue;if(d.width===0&&d.height===0)continue;h=d.bottom+(e?0:d.marginBottom);if(!g||h>f)f=h,g=!0}g&&(d=Math.ceil(f+a.scrollY+a.paddingBottom+a.borderBottomWidth),b=d>0?d:b)}d=document.documentElement.scrollWidth||document.body.scrollWidth;b>0&&d>0&&(c||b!==q||d!==r)&&(q=b,r=d,window.parent.postMessage({type:"contentDimensions",
+height:b,width:d},"*"))}var u=0;function v(){u||(u=typeof window.requestAnimationFrame==="function"?window.requestAnimationFrame(()=>{u=0;t()}):setTimeout(()=>{u=0;t()},16))}
+window.addEventListener("load",()=>{t(!0);setTimeout(()=>{t(!0)},500);if(window.ResizeObserver){let c=new WeakSet,a=new ResizeObserver(()=>{t()}),b=()=>{c.has(document.body)||(c.add(document.body),a.observe(document.body));for(let e of n(document.body))c.has(e)||(c.add(e),a.observe(e))};b();(new MutationObserver(()=>{b();v()})).observe(document.body,{attributes:!0,childList:!0,subtree:!0})}else(new MutationObserver(v)).observe(document.body,{attributes:!0,childList:!0,subtree:!0,characterData:!0})});}).call(this);
+</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script><script data-bard-client-injected="true">((function(theme) {
+    function applyTheme(theme) {
+      const root = document.querySelector(':root');
+      if (root) {
+        root.dataset['theme'] = theme;
+      }
+    }
+
+    // Listen for messages from the parent window.
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === 'APPLY_THEME' && (event.data.theme === "light" || event.data.theme === "dark")) {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    if (theme) {
+      applyTheme(theme);
+    }
+  }))("light")</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Legacy Frontier Tokenizers Impose a 5x to 10x Bangla Tax That Sovereign Adaptation Cuts to 1.18x</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --text-primary: #1B1C1D;
+      --text-secondary: #575B5F;
+      --line: #C4C7C5;
+      --grid-line: rgba(196, 199, 197, 0.45);
+      --track-bg: rgba(196, 199, 197, 0.16);
+      --row-hover: rgba(26, 115, 232, 0.06);
+      --parity-line: #575B5F;
+      --badge-red-bg: rgba(217, 48, 37, 0.10);
+      --badge-red-text: #B3261E;
+      --badge-orange-bg: rgba(250, 144, 62, 0.15);
+      --badge-orange-text: #B85600;
+      --badge-gray-bg: rgba(154, 160, 166, 0.16);
+      --badge-gray-text: #4F5459;
+      --badge-cyan-bg: rgba(18, 181, 203, 0.13);
+      --badge-cyan-text: #007B8A;
+      --badge-blue-bg: rgba(26, 115, 232, 0.12);
+      --badge-blue-text: #1558B0;
+      --bar-red: #D93025;
+      --bar-orange: #FA903E;
+      --bar-gray: #9AA0A6;
+      --bar-cyan: #12B5CB;
+      --bar-blue: #1A73E8;
+      --tooltip-bg: #1B1C1D;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #C4C7C5;
+      --tooltip-border: #3C4043;
+      --divider: #E3E5E4;
+      --link-color: #1A73E8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #141414;
+        --text-primary: #FFFFFF;
+        --text-secondary: #A2A9B0;
+        --line: #4A5050;
+        --grid-line: rgba(74, 80, 80, 0.45);
+        --track-bg: rgba(255, 255, 255, 0.05);
+        --row-hover: rgba(255, 255, 255, 0.06);
+        --parity-line: #A2A9B0;
+        --badge-red-bg: rgba(217, 48, 37, 0.22);
+        --badge-red-text: #FF8A80;
+        --badge-orange-bg: rgba(250, 144, 62, 0.22);
+        --badge-orange-text: #FFB878;
+        --badge-gray-bg: rgba(162, 169, 176, 0.18);
+        --badge-gray-text: #C5CCD3;
+        --badge-cyan-bg: rgba(18, 181, 203, 0.22);
+        --badge-cyan-text: #5CE1F2;
+        --badge-blue-bg: rgba(26, 115, 232, 0.24);
+        --badge-blue-text: #7FB3FF;
+        --bar-gray: #80868B;
+        --tooltip-bg: #242628;
+        --tooltip-text: #FFFFFF;
+        --tooltip-muted: #A2A9B0;
+        --tooltip-border: #4A5050;
+        --divider: #2C2F30;
+        --link-color: #7FB3FF;
+      }
+    }
+
+    html[data-theme="dark"] {
+      --bg: #141414;
+      --text-primary: #FFFFFF;
+      --text-secondary: #A2A9B0;
+      --line: #4A5050;
+      --grid-line: rgba(74, 80, 80, 0.45);
+      --track-bg: rgba(255, 255, 255, 0.05);
+      --row-hover: rgba(255, 255, 255, 0.06);
+      --parity-line: #A2A9B0;
+      --badge-red-bg: rgba(217, 48, 37, 0.22);
+      --badge-red-text: #FF8A80;
+      --badge-orange-bg: rgba(250, 144, 62, 0.22);
+      --badge-orange-text: #FFB878;
+      --badge-gray-bg: rgba(162, 169, 176, 0.18);
+      --badge-gray-text: #C5CCD3;
+      --badge-cyan-bg: rgba(18, 181, 203, 0.22);
+      --badge-cyan-text: #5CE1F2;
+      --badge-blue-bg: rgba(26, 115, 232, 0.24);
+      --badge-blue-text: #7FB3FF;
+      --bar-gray: #80868B;
+      --tooltip-bg: #242628;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #A2A9B0;
+      --tooltip-border: #4A5050;
+      --divider: #2C2F30;
+      --link-color: #7FB3FF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      padding: 16px 12px 14px;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .viz-title {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.28;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+    }
+
+    /* Compact Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: center;
+      margin-bottom: 18px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* Panel Container */
+    .panel {
+      margin-bottom: 22px;
+    }
+
+    .panel:last-of-type {
+      margin-bottom: 16px;
+    }
+
+    .panel-divider {
+      height: 1px;
+      background-color: var(--divider);
+      margin: 18px 0 18px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.005em;
+    }
+
+    .panel-subtitle-unit {
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .col-header-right {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Chart Grid */
+    .chart-body {
+      position: relative;
+    }
+
+    .chart-row {
+      display: grid;
+      grid-template-columns: 188px 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 5px 6px;
+      margin: 0 -6px;
+      border-radius: 4px;
+      cursor: default;
+      position: relative;
+    }
+
+    .panel-context .chart-row {
+      grid-template-columns: 188px 1fr 104px;
+    }
+
+    .chart-row.is-highlighted {
+      background-color: var(--row-hover);
+    }
+
+    /* Y-Axis Label */
+    .y-label {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      padding-right: 4px;
+    }
+
+    .model-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .model-name.is-sovereign {
+      font-weight: 700;
+    }
+
+    .model-meta {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.25;
+      margin-top: 1px;
+    }
+
+    /* Bar Track */
+    .bar-track {
+      position: relative;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      background-color: var(--track-bg);
+      border-radius: 3px;
+    }
+
+    .grid-tick-line {
+      position: absolute;
+      top: -5px;
+      bottom: -5px;
+      width: 1px;
+      background-color: var(--grid-line);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .parity-line {
+      position: absolute;
+      top: -6px;
+      bottom: -6px;
+      width: 0;
+      border-left: 1.5px dashed var(--parity-line);
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+
+    .bar-value-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding-left: 8px;
+      position: relative;
+      z-index: 3;
+      white-space: nowrap;
+    }
+
+    .bar-value {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .inline-callout {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1.5px 6px;
+      border-radius: 3px;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    .inline-callout.callout-red {
+      background-color: var(--badge-red-bg);
+      color: var(--badge-red-text);
+    }
+
+    .inline-callout.callout-blue {
+      background-color: var(--badge-blue-bg);
+      color: var(--badge-blue-text);
+    }
+
+    /* Right Akshara Badge Column (Panel 2) */
+    .akshara-col {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .akshara-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: 3px;
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+
+    .badge-red {
+      background-color: var(--badge-red-bg);
+      color: var(--badge-red-text);
+    }
+
+    .badge-orange {
+      background-color: var(--badge-orange-bg);
+      color: var(--badge-orange-text);
+    }
+
+    .badge-gray {
+      background-color: var(--badge-gray-bg);
+      color: var(--badge-gray-text);
+    }
+
+    .badge-cyan {
+      background-color: var(--badge-cyan-bg);
+      color: var(--badge-cyan-text);
+    }
+
+    .badge-blue {
+      background-color: var(--badge-blue-bg);
+      color: var(--badge-blue-text);
+    }
+
+    /* X-Axis Row */
+    .x-axis-row {
+      display: grid;
+      grid-template-columns: 188px 1fr;
+      gap: 12px;
+      margin-top: 6px;
+      padding: 0 0px;
+    }
+
+    .panel-context .x-axis-row {
+      grid-template-columns: 188px 1fr 104px;
+    }
+
+    .x-axis-track {
+      position: relative;
+      height: 18px;
+      border-top: 1px solid var(--line);
+    }
+
+    .x-tick-label {
+      position: absolute;
+      top: 4px;
+      transform: translateX(-50%);
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .x-tick-label.first {
+      transform: translateX(0);
+    }
+
+    .x-tick-label.last {
+      transform: translateX(-100%);
+    }
+
+    /* Parity Top Annotation Row */
+    .parity-header-row {
+      display: grid;
+      grid-template-columns: 188px 1fr;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .panel-context .parity-header-row {
+      grid-template-columns: 188px 1fr 104px;
+    }
+
+    .parity-header-track {
+      position: relative;
+      height: 16px;
+    }
+
+    .parity-label {
+      position: absolute;
+      bottom: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+
+    .parity-label-left {
+      transform: translateX(-6px);
+    }
+
+    .parity-label-right {
+      right: 0;
+    }
+
+    /* Caption & Sources */
+    .viz-footer {
+      border-top: 1px solid var(--divider);
+      padding-top: 12px;
+      margin-top: 6px;
+    }
+
+    .viz-caption {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .viz-caption b {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .viz-sources {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .viz-sources a {
+      color: var(--link-color);
+      text-decoration: none;
+    }
+
+    .viz-sources a:hover {
+      text-decoration: underline;
+    }
+
+    /* Floating Tooltip */
+    .tooltip {
+      position: fixed;
+      z-index: 1000;
+      pointer-events: none;
+      background-color: var(--tooltip-bg);
+      color: var(--tooltip-text);
+      border: 1px solid var(--tooltip-border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12px;
+      width: 248px;
+      opacity: 0;
+      visibility: hidden;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .tooltip-header {
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tooltip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .tooltip-sub {
+      font-size: 11px;
+      color: var(--tooltip-muted);
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--tooltip-border);
+    }
+
+    .tooltip-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 10px;
+      font-size: 11.5px;
+    }
+
+    .tooltip-key {
+      color: var(--tooltip-muted);
+    }
+
+    .tooltip-val {
+      font-weight: 600;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Responsive Mobile Layout */
+    @media (max-width: 580px) {
+      body {
+        padding: 12px 10px;
+      }
+
+      .viz-title {
+        font-size: 17.5px;
+      }
+
+      .panel-header {
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .col-header-right {
+        display: none;
+      }
+
+      .parity-header-row,
+      .panel-context .parity-header-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+
+      .parity-header-row .spacer {
+        display: none;
+      }
+
+      .chart-row,
+      .panel-context .chart-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+        padding: 7px 4px;
+        margin: 0 -4px;
+      }
+
+      .y-label {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        padding-right: 0;
+      }
+
+      .model-meta {
+        margin-top: 0;
+      }
+
+      .akshara-col {
+        justify-content: flex-start;
+        margin-top: 2px;
+      }
+
+      .x-axis-row,
+      .panel-context .x-axis-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+
+      .x-axis-row .spacer {
+        display: none;
+      }
+
+      .inline-callout {
+        font-size: 10.5px;
+        padding: 1px 5px;
+      }
+    }
+  </style>
+</head>
+<body style="overflow: hidden;">
+  <div class="container">
+    <h1 class="viz-title">Legacy Frontier Tokenizers Impose a 5x to 10x Bangla Tax That Sovereign Adaptation Cuts to 1.18x</h1>
+
+    <div class="legend" aria-label="Tokenizer penalty tiers">
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--bar-red);"></span>
+        <span>Severe tax (5.9x–9.7x)</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--bar-orange);"></span>
+        <span>High tax (5.1x)</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--bar-gray);"></span>
+        <span>Intermediate (2.0x–2.7x)</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--bar-cyan);"></span>
+        <span>Expanded multilingual (1.22x)</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--bar-blue);"></span>
+        <span>Sovereign Bangla-adapted (1.18x)</span>
+      </span>
+    </div>
+
+    <!-- PANEL 1: Tokenization Cost Premium -->
+    <section class="panel panel-premium" aria-labelledby="panel1-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="panel1-title">
+          Bangla Tokenization Cost Premium
+          <span class="panel-subtitle-unit">(Tokens Relative to Matched English = 1.0x)</span>
+        </h2>
+      </div>
+
+      <div class="parity-header-row">
+        <div class="spacer"></div>
+        <div class="parity-header-track">
+          <span class="parity-label parity-label-left" style="left: 9.09%;">1.0x English Parity</span>
+        </div>
+      </div>
+
+      <div class="chart-body" id="premium-chart"><div class="chart-row" data-id="gpt2"><div class="y-label"><span class="model-name">GPT-2</span><span class="model-meta">50k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:88.364%; background:var(--bar-red);"></div><div class="bar-value-group"><span class="bar-value">9.72x</span></div></div></div><div class="chart-row" data-id="llama3"><div class="y-label"><span class="model-name">Llama 3.1/3.2</span><span class="model-meta">128k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:53.727%; background:var(--bar-red);"></div><div class="bar-value-group"><span class="bar-value">5.91x</span><span class="inline-callout callout-red">34.9x quad. attention</span></div></div></div><div class="chart-row" data-id="qwen25"><div class="y-label"><span class="model-name">Qwen 2.5</span><span class="model-meta">152k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:46.364%; background:var(--bar-orange);"></div><div class="bar-value-group"><span class="bar-value">5.10x</span></div></div></div><div class="chart-row" data-id="gemma2"><div class="y-label"><span class="model-name">Gemma 2</span><span class="model-meta">256k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:24.636%; background:var(--bar-gray);"></div><div class="bar-value-group"><span class="bar-value">2.71x</span></div></div></div><div class="chart-row" data-id="mistral"><div class="y-label"><span class="model-name">Mistral Tekken</span><span class="model-meta">131k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:17.909%; background:var(--bar-gray);"></div><div class="bar-value-group"><span class="bar-value">1.97x</span></div></div></div><div class="chart-row" data-id="gemma3"><div class="y-label"><span class="model-name">Gemma 3</span><span class="model-meta">262k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:11.091%; background:var(--bar-cyan);"></div><div class="bar-value-group"><span class="bar-value">1.22x</span></div></div></div><div class="chart-row" data-id="titullm"><div class="y-label"><span class="model-name is-sovereign">TituLLM</span><span class="model-meta">170k · Bangla-adapted</span></div><div class="bar-track"><span class="grid-tick-line" style="left:18.182%;"></span><span class="grid-tick-line" style="left:36.364%;"></span><span class="grid-tick-line" style="left:54.545%;"></span><span class="grid-tick-line" style="left:72.727%;"></span><span class="grid-tick-line" style="left:90.909%;"></span><span class="parity-line" style="left:9.091%;"></span><div class="bar-fill" style="width:10.727%; background:var(--bar-blue);"></div><div class="bar-value-group"><span class="bar-value">1.18x</span><span class="inline-callout callout-blue">1.4x quad. attention</span></div></div></div></div>
+
+      <div class="x-axis-row">
+        <div class="spacer"></div>
+        <div class="x-axis-track" id="premium-xaxis"><span class="x-tick-label first" style="left: 0%;">0x</span><span class="x-tick-label" style="left: 18.182%;">2x</span><span class="x-tick-label" style="left: 36.364%;">4x</span><span class="x-tick-label" style="left: 54.545%;">6x</span><span class="x-tick-label" style="left: 72.727%;">8x</span><span class="x-tick-label" style="left: 90.909%;">10x</span><span class="x-tick-label last" style="left: 100%;">11x</span></div>
+      </div>
+    </section>
+
+    <div class="panel-divider"></div>
+
+    <!-- PANEL 2: Effective Context Window Surviving -->
+    <section class="panel panel-context" aria-labelledby="panel2-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="panel2-title">
+          Effective Context Window Surviving in Bangla
+          <span class="panel-subtitle-unit">(% of English Capacity)</span>
+        </h2>
+        <span class="col-header-right">Aksharas Split</span>
+      </div>
+
+      <div class="parity-header-row">
+        <div class="spacer"></div>
+        <div class="parity-header-track">
+          <span class="parity-label parity-label-right">100% Full Parity</span>
+        </div>
+        <div class="spacer"></div>
+      </div>
+
+      <div class="chart-body" id="context-chart"><div class="chart-row" data-id="gpt2"><div class="y-label"><span class="model-name">GPT-2</span><span class="model-meta">50k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:10.3%; background:var(--bar-red);"></div><div class="bar-value-group"><span class="bar-value">10.3%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-red">100% split</span></div></div><div class="chart-row" data-id="llama3"><div class="y-label"><span class="model-name">Llama 3.1/3.2</span><span class="model-meta">128k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:16.9%; background:var(--bar-red);"></div><div class="bar-value-group"><span class="bar-value">16.9%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-red">93% split</span></div></div><div class="chart-row" data-id="qwen25"><div class="y-label"><span class="model-name">Qwen 2.5</span><span class="model-meta">152k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:19.6%; background:var(--bar-orange);"></div><div class="bar-value-group"><span class="bar-value">19.6%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-orange">81% split</span></div></div><div class="chart-row" data-id="gemma2"><div class="y-label"><span class="model-name">Gemma 2</span><span class="model-meta">256k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:36.9%; background:var(--bar-gray);"></div><div class="bar-value-group"><span class="bar-value">36.9%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-gray">39% split</span></div></div><div class="chart-row" data-id="mistral"><div class="y-label"><span class="model-name">Mistral Tekken</span><span class="model-meta">131k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:50.8%; background:var(--bar-gray);"></div><div class="bar-value-group"><span class="bar-value">50.8%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-gray">31% split</span></div></div><div class="chart-row" data-id="gemma3"><div class="y-label"><span class="model-name">Gemma 3</span><span class="model-meta">262k vocab</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:82.0%; background:var(--bar-cyan);"></div><div class="bar-value-group"><span class="bar-value">82.0%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-cyan">7% split</span></div></div><div class="chart-row" data-id="titullm"><div class="y-label"><span class="model-name is-sovereign">TituLLM</span><span class="model-meta">170k · Bangla-adapted</span></div><div class="bar-track"><span class="grid-tick-line" style="left:20%;"></span><span class="grid-tick-line" style="left:40%;"></span><span class="grid-tick-line" style="left:60%;"></span><span class="grid-tick-line" style="left:80%;"></span><span class="parity-line" style="left:100%;"></span><div class="bar-fill" style="width:84.7%; background:var(--bar-blue);"></div><div class="bar-value-group"><span class="bar-value">84.7%</span></div></div><div class="akshara-col"><span class="akshara-badge badge-blue">11% split</span></div></div></div>
+
+      <div class="x-axis-row">
+        <div class="spacer"></div>
+        <div class="x-axis-track" id="context-xaxis"><span class="x-tick-label first" style="left: 0%;">0%</span><span class="x-tick-label" style="left: 20%;">20%</span><span class="x-tick-label" style="left: 40%;">40%</span><span class="x-tick-label" style="left: 60%;">60%</span><span class="x-tick-label" style="left: 80%;">80%</span><span class="x-tick-label last" style="left: 100%;">100%</span></div>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <footer class="viz-footer">
+      <p class="viz-caption">
+        Across seven audited tokenizers, Bangla users pay <b>5.91x</b> more tokens per word than English users on Llama 3 (shrinking usable context to <b>16.9%</b> and inflating quadratic attention cost by 34.9x) and <b>5.10x</b> on Qwen 2.5. Adapted vocabularies in <b>TituLLM (1.18x)</b> and Gemma 3 (1.22x) cut orthographic akshara splitting from over 80% down to 7%–11% and recover over 82% of context capacity.
+      </p>
+      <p class="viz-sources">
+        Data sources: <a href="https://arxiv.org/html/2612.21574v1" target="_blank" rel="noopener noreferrer">Bangla Tokenizer Audit (arXiv:2612.21574, 2026)</a>; quadratic attention multiplier (Premium²) and effective context capacity (1 / Premium) derived from audited tokenization premiums.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Interactive Tooltip -->
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+  <script>
+    (function () {
+      // Theme switching via postMessage from host page
+      window.addEventListener('message', function (event) {
+        if (event.data && (event.data.theme === 'light' || event.data.theme === 'dark')) {
+          document.documentElement.setAttribute('data-theme', event.data.theme);
+        }
+      });
+
+      // Grounded dataset from audited 7 tokenizers (2026)
+      const DATA = [
+        {
+          id: 'gpt2',
+          name: 'GPT-2',
+          meta: '50k vocab',
+          vocabExact: '50,257',
+          premium: 9.72,
+          context_pct: 10.3,
+          quad_x: 94.5,
+          akshara_cut_pct: 100,
+          subchar_pct: 92,
+          bangla_tpw: 13.32,
+          english_tpw: 1.23,
+          bytes_per_token: 1.34,
+          colorVar: 'var(--bar-red)',
+          badgeClass: 'badge-red',
+          callout: null
+        },
+        {
+          id: 'llama3',
+          name: 'Llama 3.1/3.2',
+          meta: '128k vocab',
+          vocabExact: '128,256',
+          premium: 5.91,
+          context_pct: 16.9,
+          quad_x: 34.9,
+          akshara_cut_pct: 93,
+          subchar_pct: 85,
+          bangla_tpw: 8.14,
+          english_tpw: 1.24,
+          bytes_per_token: 2.20,
+          colorVar: 'var(--bar-red)',
+          badgeClass: 'badge-red',
+          callout: { text: '34.9x quad. attention', cls: 'callout-red' }
+        },
+        {
+          id: 'qwen25',
+          name: 'Qwen 2.5',
+          meta: '152k vocab',
+          vocabExact: '151,665',
+          premium: 5.10,
+          context_pct: 19.6,
+          quad_x: 26.0,
+          akshara_cut_pct: 81,
+          subchar_pct: 68,
+          bangla_tpw: 7.12,
+          english_tpw: 1.26,
+          bytes_per_token: 2.51,
+          colorVar: 'var(--bar-orange)',
+          badgeClass: 'badge-orange',
+          callout: null
+        },
+        {
+          id: 'gemma2',
+          name: 'Gemma 2',
+          meta: '256k vocab',
+          vocabExact: '256,000',
+          premium: 2.71,
+          context_pct: 36.9,
+          quad_x: 7.3,
+          akshara_cut_pct: 39,
+          subchar_pct: 0,
+          bangla_tpw: 3.70,
+          english_tpw: 1.23,
+          bytes_per_token: 4.83,
+          colorVar: 'var(--bar-gray)',
+          badgeClass: 'badge-gray',
+          callout: null
+        },
+        {
+          id: 'mistral',
+          name: 'Mistral Tekken',
+          meta: '131k vocab',
+          vocabExact: '131,072',
+          premium: 1.97,
+          context_pct: 50.8,
+          quad_x: 3.9,
+          akshara_cut_pct: 31,
+          subchar_pct: 3,
+          bangla_tpw: 2.77,
+          english_tpw: 1.27,
+          bytes_per_token: 6.45,
+          colorVar: 'var(--bar-gray)',
+          badgeClass: 'badge-gray',
+          callout: null
+        },
+        {
+          id: 'gemma3',
+          name: 'Gemma 3',
+          meta: '262k vocab',
+          vocabExact: '262,145',
+          premium: 1.22,
+          context_pct: 82.0,
+          quad_x: 1.5,
+          akshara_cut_pct: 7,
+          subchar_pct: 0,
+          bangla_tpw: 1.68,
+          english_tpw: 1.24,
+          bytes_per_token: 10.62,
+          colorVar: 'var(--bar-cyan)',
+          badgeClass: 'badge-cyan',
+          callout: null
+        },
+        {
+          id: 'titullm',
+          name: 'TituLLM',
+          meta: '170k · Bangla-adapted',
+          vocabExact: '170,497',
+          premium: 1.18,
+          context_pct: 84.7,
+          quad_x: 1.4,
+          akshara_cut_pct: 11,
+          subchar_pct: 25,
+          bangla_tpw: 1.62,
+          english_tpw: 1.24,
+          bytes_per_token: 11.02,
+          colorVar: 'var(--bar-blue)',
+          badgeClass: 'badge-blue',
+          isSovereign: true,
+          callout: { text: '1.4x quad. attention', cls: 'callout-blue' }
+        }
+      ];
+
+      const PREMIUM_MAX = 11;
+      const PREMIUM_TICKS = [0, 2, 4, 6, 8, 10, 11];
+      const CONTEXT_TICKS = [0, 20, 40, 60, 80, 100];
+
+      const premiumChart = document.getElementById('premium-chart');
+      const premiumXAxis = document.getElementById('premium-xaxis');
+      const contextChart = document.getElementById('context-chart');
+      const contextXAxis = document.getElementById('context-xaxis');
+      const tooltipEl = document.getElementById('tooltip');
+
+      // Render Panel 1: Tokenization Cost Premium
+      DATA.forEach(function (d) {
+        const row = document.createElement('div');
+        row.className = 'chart-row';
+        row.dataset.id = d.id;
+
+        const barWidthPct = (d.premium / PREMIUM_MAX) * 100;
+        const parityLeftPct = (1 / PREMIUM_MAX) * 100;
+
+        let gridLinesHtml = '';
+        [2, 4, 6, 8, 10].forEach(function (tick) {
+          const left = (tick / PREMIUM_MAX) * 100;
+          gridLinesHtml += '<span class="grid-tick-line" style="left:' + left.toFixed(3) + '%;"></span>';
+        });
+
+        const calloutHtml = d.callout
+          ? '<span class="inline-callout ' + d.callout.cls + '">' + d.callout.text + '</span>'
+          : '';
+
+        row.innerHTML =
+          '<div class="y-label">' +
+            '<span class="model-name' + (d.isSovereign ? ' is-sovereign' : '') + '">' + d.name + '</span>' +
+            '<span class="model-meta">' + d.meta + '</span>' +
+          '</div>' +
+          '<div class="bar-track">' +
+            gridLinesHtml +
+            '<span class="parity-line" style="left:' + parityLeftPct.toFixed(3) + '%;"></span>' +
+            '<div class="bar-fill" style="width:' + barWidthPct.toFixed(3) + '%; background:' + d.colorVar + ';"></div>' +
+            '<div class="bar-value-group">' +
+              '<span class="bar-value">' + d.premium.toFixed(2) + 'x</span>' +
+              calloutHtml +
+            '</div>' +
+          '</div>';
+
+        premiumChart.appendChild(row);
+      });
+
+      // Render Panel 1 X-Axis
+      PREMIUM_TICKS.forEach(function (tick, idx) {
+        const left = (tick / PREMIUM_MAX) * 100;
+        const lbl = document.createElement('span');
+        lbl.className = 'x-tick-label' + (idx === 0 ? ' first' : idx === PREMIUM_TICKS.length - 1 ? ' last' : '');
+        lbl.style.left = left.toFixed(3) + '%';
+        lbl.textContent = tick + 'x';
+        premiumXAxis.appendChild(lbl);
+      });
+
+      // Render Panel 2: Effective Context Window Surviving
+      DATA.forEach(function (d) {
+        const row = document.createElement('div');
+        row.className = 'chart-row';
+        row.dataset.id = d.id;
+
+        let gridLinesHtml = '';
+        [20, 40, 60, 80].forEach(function (tick) {
+          gridLinesHtml += '<span class="grid-tick-line" style="left:' + tick + '%;"></span>';
+        });
+
+        row.innerHTML =
+          '<div class="y-label">' +
+            '<span class="model-name' + (d.isSovereign ? ' is-sovereign' : '') + '">' + d.name + '</span>' +
+            '<span class="model-meta">' + d.meta + '</span>' +
+          '</div>' +
+          '<div class="bar-track">' +
+            gridLinesHtml +
+            '<span class="parity-line" style="left:100%;"></span>' +
+            '<div class="bar-fill" style="width:' + d.context_pct.toFixed(1) + '%; background:' + d.colorVar + ';"></div>' +
+            '<div class="bar-value-group">' +
+              '<span class="bar-value">' + d.context_pct.toFixed(1) + '%</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="akshara-col">' +
+            '<span class="akshara-badge ' + d.badgeClass + '">' + d.akshara_cut_pct + '% split</span>' +
+          '</div>';
+
+        contextChart.appendChild(row);
+      });
+
+      // Render Panel 2 X-Axis
+      CONTEXT_TICKS.forEach(function (tick, idx) {
+        const lbl = document.createElement('span');
+        lbl.className = 'x-tick-label' + (idx === 0 ? ' first' : idx === CONTEXT_TICKS.length - 1 ? ' last' : '');
+        lbl.style.left = tick + '%';
+        lbl.textContent = tick + '%';
+        contextXAxis.appendChild(lbl);
+      });
+
+      // Linked Hover Highlighting & Rich Tooltip
+      const dataById = {};
+      DATA.forEach(function (d) { dataById[d.id] = d; });
+
+      function setHighlight(id) {
+        document.querySelectorAll('.chart-row').forEach(function (r) {
+          if (id && r.dataset.id === id) {
+            r.classList.add('is-highlighted');
+          } else {
+            r.classList.remove('is-highlighted');
+          }
+        });
+      }
+
+      function showTooltip(d, clientX, clientY) {
+        tooltipEl.innerHTML =
+          '<div class="tooltip-header">' +
+            '<span class="tooltip-dot" style="background:' + d.colorVar + ';"></span>' +
+            '<span>' + d.name + '</span>' +
+          '</div>' +
+          '<div class="tooltip-sub">Vocabulary: ' + d.vocabExact + ' tokens</div>' +
+          '<div class="tooltip-grid">' +
+            '<span class="tooltip-key">Tokenization premium</span>' +
+            '<span class="tooltip-val">' + d.premium.toFixed(2) + 'x</span>' +
+            '<span class="tooltip-key">Bangla tokens / word</span>' +
+            '<span class="tooltip-val">' + d.bangla_tpw.toFixed(2) + '</span>' +
+            '<span class="tooltip-key">English tokens / word</span>' +
+            '<span class="tooltip-val">' + d.english_tpw.toFixed(2) + '</span>' +
+            '<span class="tooltip-key">Bangla bytes / token</span>' +
+            '<span class="tooltip-val">' + d.bytes_per_token.toFixed(2) + '</span>' +
+            '<span class="tooltip-key">Context retained</span>' +
+            '<span class="tooltip-val">' + d.context_pct.toFixed(1) + '%</span>' +
+            '<span class="tooltip-key">Quadratic attention cost</span>' +
+            '<span class="tooltip-val">' + d.quad_x.toFixed(1) + 'x</span>' +
+            '<span class="tooltip-key">Aksharas fractured</span>' +
+            '<span class="tooltip-val">' + d.akshara_cut_pct + '%</span>' +
+          '</div>';
+
+        tooltipEl.classList.add('visible');
+        tooltipEl.setAttribute('aria-hidden', 'false');
+        positionTooltip(clientX, clientY);
+      }
+
+      function positionTooltip(clientX, clientY) {
+        const pad = 14;
+        const rect = tooltipEl.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        let left = clientX + pad;
+        let top = clientY + pad;
+
+        if (left + rect.width > vw - 8) {
+          left = clientX - rect.width - pad;
+        }
+        if (left < 8) {
+          left = 8;
+        }
+        if (top + rect.height > vh - 8) {
+          top = clientY - rect.height - pad;
+        }
+        if (top < 8) {
+          top = 8;
+        }
+
+        tooltipEl.style.left = left + 'px';
+        tooltipEl.style.top = top + 'px';
+      }
+
+      function hideTooltip() {
+        tooltipEl.classList.remove('visible');
+        tooltipEl.setAttribute('aria-hidden', 'true');
+        setHighlight(null);
+      }
+
+      document.querySelectorAll('.chart-row').forEach(function (row) {
+        row.addEventListener('mouseenter', function (e) {
+          const id = row.dataset.id;
+          setHighlight(id);
+          showTooltip(dataById[id], e.clientX, e.clientY);
+        });
+
+        row.addEventListener('mousemove', function (e) {
+          positionTooltip(e.clientX, e.clientY);
+        });
+
+        row.addEventListener('mouseleave', function () {
+          hideTooltip();
+        });
+      });
+    })();
+  </script>
+
+</body></html>

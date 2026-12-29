@@ -1,0 +1,1667 @@
+<!DOCTYPE html><html lang="en" data-theme="light"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function(){'use strict';function k(c){c=Number(c.replace(/px$/,""));return Number.isFinite(c)?c:0}var m=new Set("SCRIPT STYLE TEMPLATE LINK META NOSCRIPT".split(" "));function n(c){var a=[],b=e=>{for(let f of e.children)m.has(f.tagName.toUpperCase())||(window.getComputedStyle(f).display==="contents"?b(f):a.push(f))};b(c);return a};var p={scrollY:0,paddingBottom:0,borderBottomWidth:0},q=0,r=0;
+function t(c=!1){var a=document.body;var b=document.documentElement;b=Math.max(a.scrollHeight,a.offsetHeight,b.offsetHeight,b.scrollHeight);var e=!!window.__gdmMeasureContentHeight;if(e){var f=[];for(h of n(a)){var g=h.getBoundingClientRect();let l=window.getComputedStyle(h);(l.position==="absolute"||l.position==="fixed")&&g.width<=1&&g.height<=1||f.push({bottom:g.bottom,width:g.width,height:g.height,marginBottom:k(l.marginBottom),h:l.position==="fixed"})}var h=f}else h=[];e?(a=window.getComputedStyle(a),
+a={scrollY:window.scrollY||0,paddingBottom:k(a.paddingBottom),borderBottomWidth:k(a.borderBottomWidth)}):a=p;if(e){e=a.paddingBottom===0&&a.borderBottomWidth===0;f=0;g=!1;for(var d of h){if(d.h)continue;if(d.width===0&&d.height===0)continue;h=d.bottom+(e?0:d.marginBottom);if(!g||h>f)f=h,g=!0}g&&(d=Math.ceil(f+a.scrollY+a.paddingBottom+a.borderBottomWidth),b=d>0?d:b)}d=document.documentElement.scrollWidth||document.body.scrollWidth;b>0&&d>0&&(c||b!==q||d!==r)&&(q=b,r=d,window.parent.postMessage({type:"contentDimensions",
+height:b,width:d},"*"))}var u=0;function v(){u||(u=typeof window.requestAnimationFrame==="function"?window.requestAnimationFrame(()=>{u=0;t()}):setTimeout(()=>{u=0;t()},16))}
+window.addEventListener("load",()=>{t(!0);setTimeout(()=>{t(!0)},500);if(window.ResizeObserver){let c=new WeakSet,a=new ResizeObserver(()=>{t()}),b=()=>{c.has(document.body)||(c.add(document.body),a.observe(document.body));for(let e of n(document.body))c.has(e)||(c.add(e),a.observe(e))};b();(new MutationObserver(()=>{b();v()})).observe(document.body,{attributes:!0,childList:!0,subtree:!0})}else(new MutationObserver(v)).observe(document.body,{attributes:!0,childList:!0,subtree:!0,characterData:!0})});}).call(this);
+</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script><script data-bard-client-injected="true">((function(theme) {
+    function applyTheme(theme) {
+      const root = document.querySelector(':root');
+      if (root) {
+        root.dataset['theme'] = theme;
+      }
+    }
+
+    // Listen for messages from the parent window.
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === 'APPLY_THEME' && (event.data.theme === "light" || event.data.theme === "dark")) {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    if (theme) {
+      applyTheme(theme);
+    }
+  }))("light")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Private GPU Credit Surges Past USD 205 Billion While Multilateral AI Funding Stalls Near Zero</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+  :root {
+    --surface: #FFFFFF;
+    --surface-subtle: #F8F9FA;
+    --text-primary: #1B1C1D;
+    --text-secondary: #575B5F;
+    --line: #C4C7C5;
+    --divider: #E6E8EA;
+    --grid-line: #EEEEEE;
+    --accent-blue: #1A73E8;
+    --accent-cyan: #12B5CB;
+    --accent-red: #D93025;
+    --bar-median: #AAAAAA;
+    --badge-bg: rgba(26, 115, 232, 0.10);
+    --badge-text: #1A73E8;
+    --tooltip-bg: #1B1C1D;
+    --tooltip-text: #FFFFFF;
+    --tooltip-muted: #C4C7C5;
+    --link-color: #1A73E8;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --surface: #141414;
+      --surface-subtle: #1C1D1E;
+      --text-primary: #FFFFFF;
+      --text-secondary: #A2A9B0;
+      --line: #4A5050;
+      --divider: #2A2D2E;
+      --grid-line: #26292A;
+      --accent-blue: #1A73E8;
+      --accent-cyan: #12B5CB;
+      --accent-red: #D93025;
+      --bar-median: #6E747A;
+      --badge-bg: rgba(26, 115, 232, 0.22);
+      --badge-text: #8AB4F8;
+      --tooltip-bg: #242628;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #A2A9B0;
+      --link-color: #8AB4F8;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --surface: #141414;
+    --surface-subtle: #1C1D1E;
+    --text-primary: #FFFFFF;
+    --text-secondary: #A2A9B0;
+    --line: #4A5050;
+    --divider: #2A2D2E;
+    --grid-line: #26292A;
+    --accent-blue: #1A73E8;
+    --accent-cyan: #12B5CB;
+    --accent-red: #D93025;
+    --bar-median: #6E747A;
+    --badge-bg: rgba(26, 115, 232, 0.22);
+    --badge-text: #8AB4F8;
+    --tooltip-bg: #242628;
+    --tooltip-text: #FFFFFF;
+    --tooltip-muted: #A2A9B0;
+    --link-color: #8AB4F8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    background-color: var(--surface);
+    color: var(--text-primary);
+    font-family: 'Google Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    line-height: 1.45;
+  }
+
+  .dashboard {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 20px 16px 16px;
+    background-color: var(--surface);
+  }
+
+  /* Header */
+  .dash-header {
+    margin-bottom: 22px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--divider);
+  }
+
+  .dash-title {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.28;
+    letter-spacing: -0.015em;
+    color: var(--text-primary);
+  }
+
+  /* Tiers */
+  .tier {
+    margin-bottom: 28px;
+  }
+
+  .tier-divider {
+    padding-top: 24px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .tier-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px 16px;
+    margin-bottom: 14px;
+  }
+
+  .tier-title-group {
+    min-width: 0;
+  }
+
+  .tier-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.005em;
+    line-height: 1.3;
+  }
+
+  .tier-subtitle {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .legend-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Tier 1: KPI Scorecard Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  .kpi-card {
+    background-color: var(--surface-subtle);
+    border-top: 3px solid var(--accent-blue);
+    border-right: 1px solid var(--divider);
+    border-bottom: 1px solid var(--divider);
+    border-left: 1px solid var(--divider);
+    border-radius: 2px;
+    padding: 12px 12px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .kpi-card.kpi-alert {
+    border-top-color: var(--accent-red);
+  }
+
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    line-height: 1.32;
+    margin-bottom: 8px;
+  }
+
+  .kpi-value {
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    line-height: 1.1;
+    margin-bottom: 5px;
+  }
+
+  .kpi-card.kpi-alert .kpi-value {
+    color: var(--accent-red);
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.32;
+  }
+
+  /* Chart Containers */
+  .chart-wrap {
+    width: 100%;
+    position: relative;
+  }
+
+  .chart-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .bar-hit {
+    cursor: pointer;
+  }
+
+  .bar-hit:hover .bar-shape {
+    opacity: 0.85;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 1000;
+    background-color: var(--tooltip-bg);
+    color: var(--tooltip-text);
+    padding: 9px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    max-width: 260px;
+    opacity: 0;
+    visibility: hidden;
+    border: 1px solid var(--line);
+  }
+
+  .tooltip.visible {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .tooltip-title {
+    font-weight: 700;
+    margin-bottom: 3px;
+    color: var(--tooltip-text);
+  }
+
+  .tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tooltip-muted {
+    color: var(--tooltip-muted);
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  /* Footer: Caption & Sources */
+  .dash-footer {
+    padding-top: 16px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .caption {
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+  }
+
+  .caption strong, .caption b {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .sources {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .sources a {
+    color: var(--link-color);
+    text-decoration: none;
+  }
+
+  .sources a:hover {
+    text-decoration: underline;
+  }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .kpi-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .dash-title {
+      font-size: 17.5px;
+    }
+    .kpi-value {
+      font-size: 22px;
+    }
+  }
+
+  @media (max-width: 400px) {
+    .dashboard {
+      padding: 14px 10px 12px;
+    }
+    .kpi-card {
+      padding: 10px;
+    }
+  }
+</style>
+</head>
+<body style="overflow: hidden;">
+<div class="dashboard" id="dashboard">
+  <header class="dash-header">
+    <h1 class="dash-title">Private GPU Credit Surges Past USD 205 Billion While Multilateral AI Funding Stalls Near Zero</h1>
+  </header>
+
+  <!-- Tier 1: KPI Scorecard Strip -->
+  <section class="tier" aria-label="Headline Compute Financing Metrics">
+    <div class="kpi-grid" id="kpi-grid"><div class="kpi-card"><div class="kpi-label">Closed GPU-Backed Debt (2023–2026)</div><div><div class="kpi-value">$205B</div><div class="kpi-sub">20 of top 25 signed in 2026</div></div></div><div class="kpi-card kpi-alert"><div class="kpi-label">UN $3B Global AI Fund Realised</div><div><div class="kpi-value">0.03%</div><div class="kpi-sub">$1M hard cash pledged</div></div></div><div class="kpi-card"><div class="kpi-label">Global South Top-500 AI Compute</div><div><div class="kpi-value">~10%</div><div class="kpi-sub">vs. ~90% in top two nations</div></div></div><div class="kpi-card"><div class="kpi-label">Multi-Tenant LoRA Unit Cost</div><div><div class="kpi-value">$75/mo</div><div class="kpi-sub">vs. $200k+/mo isolated (13.3x cut)</div></div></div></div>
+  </section>
+
+  <!-- Tier 2: Top 5 GPU-Backed Debt Financings -->
+  <section class="tier tier-divider" aria-label="Top Five Closed GPU-Backed Private Financings">
+    <div class="tier-header">
+      <div class="tier-title-group">
+        <h2 class="tier-title">Top Five Closed GPU-Backed Private Financings</h2>
+        <p class="tier-subtitle">USD Billions, closed through Dec 2026 (headline commitments including undrawn credit)</p>
+      </div>
+      <div class="legend" aria-label="Chart Legend">
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--accent-cyan);"></span>
+          <span>Private GPU Debt</span>
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--accent-blue);"></span>
+          <span>First IG (A3) Rated Milestone</span>
+        </span>
+      </div>
+    </div>
+    <div class="chart-wrap" id="loans-chart"><svg viewBox="0 0 652 256" width="652" height="256" role="img" aria-label="Horizontal bar chart of top five closed GPU-backed private financings in USD billions"><line x1="226" y1="8" x2="226" y2="228" stroke="var(--line)" stroke-width="1"></line><text x="226" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$0B</text><line x1="278.85714285714283" y1="8" x2="278.85714285714283" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="278.85714285714283" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$10B</text><line x1="331.7142857142857" y1="8" x2="331.7142857142857" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="331.7142857142857" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$20B</text><line x1="384.57142857142856" y1="8" x2="384.57142857142856" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="384.57142857142856" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$30B</text><line x1="437.42857142857144" y1="8" x2="437.42857142857144" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="437.42857142857144" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$40B</text><line x1="490.2857142857143" y1="8" x2="490.2857142857143" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="490.2857142857143" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$50B</text><line x1="543.1428571428571" y1="8" x2="543.1428571428571" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="543.1428571428571" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$60B</text><line x1="596" y1="8" x2="596" y2="228" stroke="var(--grid-line)" stroke-width="1"></line><text x="596" y="246" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">$70B</text><g class="bar-hit"><rect x="0" y="8" width="652" height="44" fill="transparent"></rect><text x="214" y="27" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="600">Anthropic</text><text x="214" y="42" text-anchor="end" fill="var(--text-secondary)" font-size="11">Equipment Lease, Oct 2026</text><rect class="bar-shape" x="226" y="18" width="333" height="24" rx="2" fill="var(--accent-cyan)"></rect><text x="567" y="34" text-anchor="start" fill="var(--text-primary)" font-size="12.5" font-weight="700" font-variant-numeric="tabular-nums">$63.0B</text></g><g class="bar-hit"><rect x="0" y="52" width="652" height="44" fill="transparent"></rect><text x="214" y="71" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="600">xAI</text><text x="214" y="86" text-anchor="end" fill="var(--text-secondary)" font-size="11">Compute Financing</text><rect class="bar-shape" x="226" y="62" width="211.42857142857144" height="24" rx="2" fill="var(--accent-cyan)"></rect><text x="445.42857142857144" y="78" text-anchor="start" fill="var(--text-primary)" font-size="12.5" font-weight="700" font-variant-numeric="tabular-nums">$40.0B</text></g><g class="bar-hit"><rect x="0" y="96" width="652" height="44" fill="transparent"></rect><text x="214" y="115" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="600">Anthropic</text><text x="214" y="130" text-anchor="end" fill="var(--text-secondary)" font-size="11">Apollo / Blackstone, Jun 2026</text><rect class="bar-shape" x="226" y="106" width="185" height="24" rx="2" fill="var(--accent-cyan)"></rect><text x="419" y="122" text-anchor="start" fill="var(--text-primary)" font-size="12.5" font-weight="700" font-variant-numeric="tabular-nums">$35.0B</text></g><g class="bar-hit"><rect x="0" y="140" width="652" height="44" fill="transparent"></rect><text x="214" y="159" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="600">Firmus</text><text x="214" y="174" text-anchor="end" fill="var(--text-secondary)" font-size="11">GPU-Backed Financing</text><rect class="bar-shape" x="226" y="150" width="52.85714285714283" height="24" rx="2" fill="var(--accent-cyan)"></rect><text x="286.85714285714283" y="166" text-anchor="start" fill="var(--text-primary)" font-size="12.5" font-weight="700" font-variant-numeric="tabular-nums">$10.0B</text></g><g class="bar-hit"><rect x="0" y="184" width="652" height="44" fill="transparent"></rect><text x="214" y="203" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="600">CoreWeave</text><text x="214" y="218" text-anchor="end" fill="var(--text-secondary)" font-size="11">First IG A3 Rated, Mar 2026</text><rect class="bar-shape" x="226" y="194" width="44.928571428571445" height="24" rx="2" fill="var(--accent-blue)"></rect><text x="278.92857142857144" y="210" text-anchor="start" fill="var(--accent-blue)" font-size="12.5" font-weight="700" font-variant-numeric="tabular-nums">$8.5B</text></g></svg></div>
+  </section>
+
+  <!-- Tier 3: IndiaAI Portal vs Global Median GPU Rental Rates -->
+  <section class="tier tier-divider" aria-label="IndiaAI Portal Rate vs Global Median">
+    <div class="tier-header">
+      <div class="tier-title-group">
+        <h2 class="tier-title">Pooled Southern Procurement: IndiaAI Portal Rate vs. Global Median</h2>
+        <p class="tier-subtitle">INR per GPU-Hour, Dec 2026 · Pre-GST &amp; pre-40% subsidy · FX: Rs 92.32/USD</p>
+      </div>
+      <div class="legend" aria-label="Chart Legend">
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--accent-blue);"></span>
+          <span>IndiaAI Portal (Pre-Subsidy)</span>
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch" style="background: var(--bar-median);"></span>
+          <span>Global Median Rate</span>
+        </span>
+      </div>
+    </div>
+    <div class="chart-wrap" id="rates-chart"><svg viewBox="0 0 652 302" width="652" height="302" role="img" aria-label="Grouped vertical bar chart comparing IndiaAI Portal GPU rates against global median rates in INR per hour"><line x1="54" y1="244" x2="636" y2="244" stroke="var(--line)" stroke-width="1"></line><text x="44" y="248" text-anchor="end" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">₹0</text><line x1="54" y1="195.11111111111111" x2="636" y2="195.11111111111111" stroke="var(--grid-line)" stroke-width="1"></line><text x="44" y="199.11111111111111" text-anchor="end" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">₹200</text><line x1="54" y1="146.22222222222223" x2="636" y2="146.22222222222223" stroke="var(--grid-line)" stroke-width="1"></line><text x="44" y="150.22222222222223" text-anchor="end" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">₹400</text><line x1="54" y1="97.33333333333334" x2="636" y2="97.33333333333334" stroke="var(--grid-line)" stroke-width="1"></line><text x="44" y="101.33333333333334" text-anchor="end" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">₹600</text><line x1="54" y1="48.44444444444446" x2="636" y2="48.44444444444446" stroke="var(--grid-line)" stroke-width="1"></line><text x="44" y="52.44444444444446" text-anchor="end" fill="var(--text-secondary)" font-size="11" font-variant-numeric="tabular-nums">₹800</text><line x1="54" y1="24" x2="636" y2="24" stroke="var(--grid-line)" stroke-width="1" stroke-dasharray="3,3"></line><g class="bar-hit"><rect class="bar-shape" x="94" y="206.6" width="52" height="37.400000000000006" rx="2" fill="var(--accent-blue)"></rect><text x="120" y="199.6" text-anchor="middle" fill="var(--accent-blue)" font-size="12" font-weight="700" font-variant-numeric="tabular-nums">₹153</text></g><g class="bar-hit"><rect class="bar-shape" x="156" y="160.15555555555557" width="52" height="83.84444444444443" rx="2" fill="var(--bar-median)"></rect><text x="182" y="153.15555555555557" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600" font-variant-numeric="tabular-nums">₹343</text></g><text x="151" y="264" text-anchor="middle" fill="var(--text-primary)" font-size="12.5" font-weight="600">NVIDIA H100</text><rect x="107" y="273" width="88" height="20" rx="10" fill="var(--badge-bg)"></rect><text x="151" y="286.5" text-anchor="middle" fill="var(--badge-text)" font-size="11" font-weight="700" font-variant-numeric="tabular-nums">-55% vs. median</text><g class="bar-hit"><rect class="bar-shape" x="288" y="209.77777777777777" width="52" height="34.22222222222223" rx="2" fill="var(--accent-blue)"></rect><text x="314" y="202.77777777777777" text-anchor="middle" fill="var(--accent-blue)" font-size="12" font-weight="700" font-variant-numeric="tabular-nums">₹140</text></g><g class="bar-hit"><rect class="bar-shape" x="350" y="126.66666666666667" width="52" height="117.33333333333333" rx="2" fill="var(--bar-median)"></rect><text x="376" y="119.66666666666667" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600" font-variant-numeric="tabular-nums">₹480</text></g><text x="345" y="264" text-anchor="middle" fill="var(--text-primary)" font-size="12.5" font-weight="600">NVIDIA H200</text><rect x="301" y="273" width="88" height="20" rx="10" fill="var(--badge-bg)"></rect><text x="345" y="286.5" text-anchor="middle" fill="var(--badge-text)" font-size="11" font-weight="700" font-variant-numeric="tabular-nums">-71% vs. median</text><g class="bar-hit"><rect class="bar-shape" x="482" y="172.86666666666667" width="52" height="71.13333333333333" rx="2" fill="var(--accent-blue)"></rect><text x="508" y="165.86666666666667" text-anchor="middle" fill="var(--accent-blue)" font-size="12" font-weight="700" font-variant-numeric="tabular-nums">₹291</text></g><g class="bar-hit"><rect class="bar-shape" x="544" y="45.51111111111109" width="52" height="198.4888888888889" rx="2" fill="var(--bar-median)"></rect><text x="570" y="38.51111111111109" text-anchor="middle" fill="var(--text-secondary)" font-size="12" font-weight="600" font-variant-numeric="tabular-nums">₹812</text></g><text x="539" y="264" text-anchor="middle" fill="var(--text-primary)" font-size="12.5" font-weight="600">NVIDIA B200</text><rect x="495" y="273" width="88" height="20" rx="10" fill="var(--badge-bg)"></rect><text x="539" y="286.5" text-anchor="middle" fill="var(--badge-text)" font-size="11" font-weight="700" font-variant-numeric="tabular-nums">-64% vs. median</text></svg></div>
+  </section>
+
+  <!-- Caption & Sources -->
+  <footer class="dash-footer">
+    <p class="caption">Private infrastructure credit has turned GPUs backed by hyperscaler contracts into an investment-grade asset class (<b>USD 205 billion</b> since 2023), outstripping hard multilateral AI pledges by <b>205,000x</b>. Where Southern states pool demand via public portals, pre-subsidy compute rates fall 55% to 71% below global medians—though utilisation and spot-market swings remain structural stress points.</p>
+    <p class="sources">Data sources:
+      <a href="https://www.amcompute.com/gpu-debt/largest-gpu-loans" target="_blank" rel="noopener noreferrer">AMCompute GPU Financing Tracker</a>,
+      <a href="https://www.communicationstoday.co.in/indias-low-cost-gpu-model-meets-a-rising-compute-market/" target="_blank" rel="noopener noreferrer">Communications Today (IndiaAI / GPU Rental Price Index)</a>,
+      <a href="https://coderlegion.com/39137/sovereign-ai-for-the-2027-horizon-what-survives-an-empirical-stress-test" target="_blank" rel="noopener noreferrer">CoderLegion (Sovereign AI Empirical Stress-Test)</a>,
+      <a href="https://impactlabglobal.com/dispatch/19" target="_blank" rel="noopener noreferrer">Impact Lab Global (UN AI Fund Analysis)</a>.
+    </p>
+  </footer>
+</div>
+
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+
+<script>
+(function () {
+  // Theme synchronization with host page
+  window.addEventListener('message', function (event) {
+    if (event && event.data && (event.data.theme === 'light' || event.data.theme === 'dark')) {
+      document.documentElement.setAttribute('data-theme', event.data.theme);
+    }
+  });
+
+  // Grounded datasets
+  var kpiCards = [
+    {
+      label: 'Closed GPU-Backed Debt (2023\u20132026)',
+      value: '$205B',
+      sub: '20 of top 25 signed in 2026',
+      alert: false
+    },
+    {
+      label: 'UN $3B Global AI Fund Realised',
+      value: '0.03%',
+      sub: '$1M hard cash pledged',
+      alert: true
+    },
+    {
+      label: 'Global South Top-500 AI Compute',
+      value: '~10%',
+      sub: 'vs. ~90% in top two nations',
+      alert: false
+    },
+    {
+      label: 'Multi-Tenant LoRA Unit Cost',
+      value: '$75/mo',
+      sub: 'vs. $200k+/mo isolated (13.3x cut)',
+      alert: false
+    }
+  ];
+
+  var topGpuLoans = [
+    {
+      entity: 'Anthropic',
+      detail: 'Equipment Lease, Oct 2026',
+      amount: 63.0,
+      isIG: false,
+      structure: 'Equipment lease closed Oct 26, 2026. Largest single GPU-backed private financing on record.'
+    },
+    {
+      entity: 'xAI',
+      detail: 'Compute Financing',
+      amount: 40.0,
+      isIG: false,
+      structure: 'Headline GPU-backed compute debt commitment secured on compute hardware.'
+    },
+    {
+      entity: 'Anthropic',
+      detail: 'Apollo / Blackstone, Jun 2026',
+      amount: 35.0,
+      isIG: false,
+      structure: 'Private infrastructure credit facility closed Jun 2026.'
+    },
+    {
+      entity: 'Firmus',
+      detail: 'GPU-Backed Financing',
+      amount: 10.0,
+      isIG: false,
+      structure: 'Closed GPU-backed compute infrastructure debt facility.'
+    },
+    {
+      entity: 'CoreWeave',
+      detail: 'First IG A3 Rated, Mar 2026',
+      amount: 8.5,
+      isIG: true,
+      structure: 'First investment-grade (A3) rated GPU-backed debt (Mar 2026). CoreWeave accounts for 8 of the top 25 deals.'
+    }
+  ];
+
+  var FX_RATE = 92.32;
+  var gpuRates = [
+    {
+      gpu: 'NVIDIA H100',
+      indiaai: 153,
+      global_median: 343,
+      discount_pct: 55.4,
+      badge: '-55%'
+    },
+    {
+      gpu: 'NVIDIA H200',
+      indiaai: 140,
+      global_median: 480,
+      discount_pct: 70.8,
+      badge: '-71%'
+    },
+    {
+      gpu: 'NVIDIA B200',
+      indiaai: 291,
+      global_median: 812,
+      discount_pct: 64.2,
+      badge: '-64%'
+    }
+  ];
+
+  // Render Tier 1 KPIs
+  function renderKPIs() {
+    var container = document.getElementById('kpi-grid');
+    container.innerHTML = kpiCards.map(function (item) {
+      return (
+        '<div class="kpi-card' + (item.alert ? ' kpi-alert' : '') + '">' +
+          '<div class="kpi-label">' + item.label + '</div>' +
+          '<div>' +
+            '<div class="kpi-value">' + item.value + '</div>' +
+            '<div class="kpi-sub">' + item.sub + '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  // Tooltip controller
+  var tooltipEl = document.getElementById('tooltip');
+
+  function showTooltip(html, evt) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.add('visible');
+    positionTooltip(evt);
+  }
+
+  function positionTooltip(evt) {
+    var pad = 12;
+    var rect = tooltipEl.getBoundingClientRect();
+    var x = evt.clientX + pad;
+    var y = evt.clientY - rect.height - pad;
+    if (x + rect.width > window.innerWidth - 8) {
+      x = evt.clientX - rect.width - pad;
+    }
+    if (x < 8) x = 8;
+    if (y < 8) {
+      y = evt.clientY + pad + 4;
+    }
+    tooltipEl.style.left = x + 'px';
+    tooltipEl.style.top = y + 'px';
+  }
+
+  function hideTooltip() {
+    tooltipEl.classList.remove('visible');
+  }
+
+  function createSvgEl(tag, attrs) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        el.setAttribute(k, attrs[k]);
+      });
+    }
+    return el;
+  }
+
+  // Render Tier 2: Horizontal Bar Chart (Top 5 GPU Loans)
+  function renderLoansChart() {
+    var container = document.getElementById('loans-chart');
+    var width = Math.max(280, Math.floor(container.getBoundingClientRect().width) || 768);
+    var isCompact = width < 520;
+
+    var maxVal = 70;
+    var ticks = [0, 10, 20, 30, 40, 50, 60, 70];
+    var margin = isCompact
+      ? { top: 8, right: 54, bottom: 26, left: 6 }
+      : { top: 8, right: 56, bottom: 28, left: 226 };
+
+    var rowHeight = isCompact ? 54 : 44;
+    var barHeight = isCompact ? 20 : 24;
+    var plotWidth = Math.max(120, width - margin.left - margin.right);
+    var plotHeight = topGpuLoans.length * rowHeight;
+    var totalHeight = margin.top + plotHeight + margin.bottom;
+
+    var svg = createSvgEl('svg', {
+      viewBox: '0 0 ' + width + ' ' + totalHeight,
+      width: width,
+      height: totalHeight,
+      role: 'img',
+      'aria-label': 'Horizontal bar chart of top five closed GPU-backed private financings in USD billions'
+    });
+
+    function xScale(v) {
+      return margin.left + (v / maxVal) * plotWidth;
+    }
+
+    // Vertical gridlines & X-axis labels
+    ticks.forEach(function (t) {
+      if (isCompact && t % 20 !== 0 && t !== 70) return;
+      var x = xScale(t);
+      svg.appendChild(createSvgEl('line', {
+        x1: x,
+        y1: margin.top,
+        x2: x,
+        y2: margin.top + plotHeight,
+        stroke: t === 0 ? 'var(--line)' : 'var(--grid-line)',
+        'stroke-width': 1
+      }));
+
+      var tickText = createSvgEl('text', {
+        x: x,
+        y: margin.top + plotHeight + 18,
+        'text-anchor': 'middle',
+        fill: 'var(--text-secondary)',
+        'font-size': '11',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      tickText.textContent = '$' + t + 'B';
+      svg.appendChild(tickText);
+    });
+
+    // Bars & labels
+    topGpuLoans.forEach(function (d, i) {
+      var rowTop = margin.top + i * rowHeight;
+      var barY = isCompact ? rowTop + 22 : rowTop + (rowHeight - barHeight) / 2;
+      var barW = Math.max(2, xScale(d.amount) - xScale(0));
+      var fillColor = d.isIG ? 'var(--accent-blue)' : 'var(--accent-cyan)';
+
+      var g = createSvgEl('g', { 'class': 'bar-hit' });
+
+      // Invisible full-row hit target for smooth hover
+      g.appendChild(createSvgEl('rect', {
+        x: 0,
+        y: rowTop,
+        width: width,
+        height: rowHeight,
+        fill: 'transparent'
+      }));
+
+      if (isCompact) {
+        var labelTop = createSvgEl('text', {
+          x: margin.left,
+          y: rowTop + 14,
+          fill: 'var(--text-primary)',
+          'font-size': '12',
+          'font-weight': '600'
+        });
+        labelTop.textContent = d.entity + ' ';
+        var subSpan = createSvgEl('tspan', {
+          fill: 'var(--text-secondary)',
+          'font-weight': '400',
+          'font-size': '11'
+        });
+        subSpan.textContent = '(' + d.detail + ')';
+        labelTop.appendChild(subSpan);
+        g.appendChild(labelTop);
+      } else {
+        var nameText = createSvgEl('text', {
+          x: margin.left - 12,
+          y: rowTop + rowHeight / 2 - 3,
+          'text-anchor': 'end',
+          fill: 'var(--text-primary)',
+          'font-size': '12.5',
+          'font-weight': '600'
+        });
+        nameText.textContent = d.entity;
+        g.appendChild(nameText);
+
+        var detailText = createSvgEl('text', {
+          x: margin.left - 12,
+          y: rowTop + rowHeight / 2 + 12,
+          'text-anchor': 'end',
+          fill: 'var(--text-secondary)',
+          'font-size': '11'
+        });
+        detailText.textContent = d.detail;
+        g.appendChild(detailText);
+      }
+
+      // Bar rect
+      g.appendChild(createSvgEl('rect', {
+        'class': 'bar-shape',
+        x: xScale(0),
+        y: barY,
+        width: barW,
+        height: barHeight,
+        rx: 2,
+        fill: fillColor
+      }));
+
+      // Direct value label
+      var valText = createSvgEl('text', {
+        x: xScale(0) + barW + 8,
+        y: barY + barHeight / 2 + 4,
+        'text-anchor': 'start',
+        fill: d.isIG ? 'var(--accent-blue)' : 'var(--text-primary)',
+        'font-size': '12.5',
+        'font-weight': '700',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      valText.textContent = '$' + d.amount.toFixed(1) + 'B';
+      g.appendChild(valText);
+
+      // Hover interactions
+      var tipHtml =
+        '<div class="tooltip-title">' + d.entity + ' &mdash; $' + d.amount.toFixed(1) + 'B</div>' +
+        '<div class="tooltip-row"><span>Facility:</span><span>' + d.detail + '</span></div>' +
+        '<div class="tooltip-row"><span>Share of $205B total:</span><span>' + ((d.amount / 205) * 100).toFixed(1) + '%</span></div>' +
+        '<div class="tooltip-muted">' + d.structure + '</div>';
+
+      g.addEventListener('mouseenter', function (e) { showTooltip(tipHtml, e); });
+      g.addEventListener('mousemove', positionTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+
+      svg.appendChild(g);
+    });
+
+    container.innerHTML = '';
+    container.appendChild(svg);
+  }
+
+  // Render Tier 3: Grouped Vertical Bar Chart (IndiaAI vs Global Median)
+  function renderRatesChart() {
+    var container = document.getElementById('rates-chart');
+    var width = Math.max(280, Math.floor(container.getBoundingClientRect().width) || 768);
+    var isCompact = width < 480;
+
+    var maxVal = 900;
+    var ticks = [0, 200, 400, 600, 800, 900];
+    var margin = {
+      top: 24,
+      right: 16,
+      bottom: 58,
+      left: isCompact ? 46 : 54
+    };
+
+    var plotWidth = Math.max(180, width - margin.left - margin.right);
+    var plotHeight = isCompact ? 200 : 220;
+    var totalHeight = margin.top + plotHeight + margin.bottom;
+
+    var svg = createSvgEl('svg', {
+      viewBox: '0 0 ' + width + ' ' + totalHeight,
+      width: width,
+      height: totalHeight,
+      role: 'img',
+      'aria-label': 'Grouped vertical bar chart comparing IndiaAI Portal GPU rates against global median rates in INR per hour'
+    });
+
+    function yScale(v) {
+      return margin.top + plotHeight - (v / maxVal) * plotHeight;
+    }
+
+    // Horizontal gridlines & Y-axis labels
+    ticks.forEach(function (t) {
+      if (t === 900) return; // keep crisp 0-800 labels while 900 provides headroom
+      var y = yScale(t);
+      svg.appendChild(createSvgEl('line', {
+        x1: margin.left,
+        y1: y,
+        x2: margin.left + plotWidth,
+        y2: y,
+        stroke: t === 0 ? 'var(--line)' : 'var(--grid-line)',
+        'stroke-width': 1
+      }));
+
+      var label = createSvgEl('text', {
+        x: margin.left - 10,
+        y: y + 4,
+        'text-anchor': 'end',
+        fill: 'var(--text-secondary)',
+        'font-size': '11',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      label.textContent = '\u20B9' + t;
+      svg.appendChild(label);
+    });
+
+    // Subtle top reference line at 900
+    svg.appendChild(createSvgEl('line', {
+      x1: margin.left,
+      y1: yScale(900),
+      x2: margin.left + plotWidth,
+      y2: yScale(900),
+      stroke: 'var(--grid-line)',
+      'stroke-width': 1,
+      'stroke-dasharray': '3,3'
+    }));
+
+    var groupWidth = plotWidth / gpuRates.length;
+    var barGap = isCompact ? 6 : 10;
+    var barWidth = Math.min(isCompact ? 34 : 52, (groupWidth - 28 - barGap) / 2);
+
+    gpuRates.forEach(function (d, i) {
+      var groupCenter = margin.left + (i + 0.5) * groupWidth;
+      var xIndia = groupCenter - barGap / 2 - barWidth;
+      var xGlobal = groupCenter + barGap / 2;
+
+      var yIndia = yScale(d.indiaai);
+      var hIndia = yScale(0) - yIndia;
+
+      var yGlobal = yScale(d.global_median);
+      var hGlobal = yScale(0) - yGlobal;
+
+      var usdIndia = (d.indiaai / FX_RATE).toFixed(2);
+      var usdGlobal = (d.global_median / FX_RATE).toFixed(2);
+
+      // IndiaAI Bar
+      var gIndia = createSvgEl('g', { 'class': 'bar-hit' });
+      gIndia.appendChild(createSvgEl('rect', {
+        'class': 'bar-shape',
+        x: xIndia,
+        y: yIndia,
+        width: barWidth,
+        height: hIndia,
+        rx: 2,
+        fill: 'var(--accent-blue)'
+      }));
+
+      var lblIndia = createSvgEl('text', {
+        x: xIndia + barWidth / 2,
+        y: yIndia - 7,
+        'text-anchor': 'middle',
+        fill: 'var(--accent-blue)',
+        'font-size': isCompact ? '11' : '12',
+        'font-weight': '700',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      lblIndia.textContent = '\u20B9' + d.indiaai;
+      gIndia.appendChild(lblIndia);
+
+      var tipIndia =
+        '<div class="tooltip-title">' + d.gpu + ' &mdash; IndiaAI Portal</div>' +
+        '<div class="tooltip-row"><span>Pre-subsidy rate:</span><span>\u20B9' + d.indiaai + '/hr ($' + usdIndia + '/hr)</span></div>' +
+        '<div class="tooltip-row"><span>Global median:</span><span>\u20B9' + d.global_median + '/hr ($' + usdGlobal + '/hr)</span></div>' +
+        '<div class="tooltip-row"><span>Discount vs. median:</span><span>-' + d.discount_pct.toFixed(1) + '%</span></div>' +
+        '<div class="tooltip-muted">Dec 2026 on-demand rate, pre-GST &amp; pre-40% subsidy (Rs 92.32/USD).</div>';
+
+      gIndia.addEventListener('mouseenter', function (e) { showTooltip(tipIndia, e); });
+      gIndia.addEventListener('mousemove', positionTooltip);
+      gIndia.addEventListener('mouseleave', hideTooltip);
+      svg.appendChild(gIndia);
+
+      // Global Median Bar
+      var gGlobal = createSvgEl('g', { 'class': 'bar-hit' });
+      gGlobal.appendChild(createSvgEl('rect', {
+        'class': 'bar-shape',
+        x: xGlobal,
+        y: yGlobal,
+        width: barWidth,
+        height: hGlobal,
+        rx: 2,
+        fill: 'var(--bar-median)'
+      }));
+
+      var lblGlobal = createSvgEl('text', {
+        x: xGlobal + barWidth / 2,
+        y: yGlobal - 7,
+        'text-anchor': 'middle',
+        fill: 'var(--text-secondary)',
+        'font-size': isCompact ? '11' : '12',
+        'font-weight': '600',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      lblGlobal.textContent = '\u20B9' + d.global_median;
+      gGlobal.appendChild(lblGlobal);
+
+      var tipGlobal =
+        '<div class="tooltip-title">' + d.gpu + ' &mdash; Global Median</div>' +
+        '<div class="tooltip-row"><span>Global median:</span><span>\u20B9' + d.global_median + '/hr ($' + usdGlobal + '/hr)</span></div>' +
+        '<div class="tooltip-row"><span>IndiaAI portal:</span><span>\u20B9' + d.indiaai + '/hr ($' + usdIndia + '/hr)</span></div>' +
+        '<div class="tooltip-row"><span>IndiaAI savings:</span><span>-' + d.discount_pct.toFixed(1) + '%</span></div>' +
+        '<div class="tooltip-muted">GPU Rental Price Index converted at Rs 92.32/USD (Dec 2026).</div>';
+
+      gGlobal.addEventListener('mouseenter', function (e) { showTooltip(tipGlobal, e); });
+      gGlobal.addEventListener('mousemove', positionTooltip);
+      gGlobal.addEventListener('mouseleave', hideTooltip);
+      svg.appendChild(gGlobal);
+
+      // Category X-axis label
+      var catLabel = createSvgEl('text', {
+        x: groupCenter,
+        y: yScale(0) + 20,
+        'text-anchor': 'middle',
+        fill: 'var(--text-primary)',
+        'font-size': isCompact ? '11.5' : '12.5',
+        'font-weight': '600'
+      });
+      catLabel.textContent = d.gpu;
+      svg.appendChild(catLabel);
+
+      // Inline discount callout pill below category label
+      var pillW = isCompact ? 68 : 88;
+      var pillH = 20;
+      var pillY = yScale(0) + 29;
+      svg.appendChild(createSvgEl('rect', {
+        x: groupCenter - pillW / 2,
+        y: pillY,
+        width: pillW,
+        height: pillH,
+        rx: 10,
+        fill: 'var(--badge-bg)'
+      }));
+
+      var pillText = createSvgEl('text', {
+        x: groupCenter,
+        y: pillY + 13.5,
+        'text-anchor': 'middle',
+        fill: 'var(--badge-text)',
+        'font-size': '11',
+        'font-weight': '700',
+        'font-variant-numeric': 'tabular-nums'
+      });
+      pillText.textContent = isCompact ? d.badge : d.badge + ' vs. median';
+      svg.appendChild(pillText);
+    });
+
+    container.innerHTML = '';
+    container.appendChild(svg);
+  }
+
+  function renderAll() {
+    renderKPIs();
+    renderLoansChart();
+    renderRatesChart();
+  }
+
+  // Initial synchronous render
+  renderAll();
+
+  // Re-render charts on container resize
+  if (typeof ResizeObserver !== 'undefined') {
+    var lastWidth = document.getElementById('dashboard').getBoundingClientRect().width;
+    var ro = new ResizeObserver(function (entries) {
+      var w = entries[0].contentRect.width;
+      if (Math.abs(w - lastWidth) > 4) {
+        lastWidth = w;
+        renderLoansChart();
+        renderRatesChart();
+      }
+    });
+    ro.observe(document.getElementById('dashboard'));
+  } else {
+    window.addEventListener('resize', function () {
+      renderLoansChart();
+      renderRatesChart();
+    });
+  }
+})();
+</script>
+
+</body></html>

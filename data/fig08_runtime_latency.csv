@@ -1,0 +1,3 @@
+control,approximate_latency_ms,source,notes
+Inline local policy guardrails,90,"CoderLegion (Sovereign AI for the 2027 Horizon, 2026); arXiv (Cross-Framework MCP Tool-Poisoning & MCPTox Audit, 2026); CoderLegion (Why IP-Based Gatekeeping Is Collapsing, 2026)",Approximate values transcribed from the annotation in interactive/04.html.
+External LLM-as-judge,2000,"CoderLegion (Sovereign AI for the 2027 Horizon, 2026); arXiv (Cross-Framework MCP Tool-Poisoning & MCPTox Audit, 2026); CoderLegion (Why IP-Based Gatekeeping Is Collapsing, 2026)",Approximate values transcribed from the annotation in interactive/04.html.

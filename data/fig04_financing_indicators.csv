@@ -1,0 +1,5 @@
+indicator,value_as_reported,context,highlighted_as_alert,source
+Closed GPU-Backed Debt (2023–2026),$205B,20 of top 25 signed in 2026,false,AMCompute GPU Financing Tracker; Communications Today (IndiaAI / GPU Rental Price Index); CoderLegion (Sovereign AI Empirical Stress-Test); Impact Lab Global (UN AI Fund Analysis)
+UN $3B Global AI Fund Realised,0.03%,$1M hard cash pledged,true,AMCompute GPU Financing Tracker; Communications Today (IndiaAI / GPU Rental Price Index); CoderLegion (Sovereign AI Empirical Stress-Test); Impact Lab Global (UN AI Fund Analysis)
+Global South Top-500 AI Compute,~10%,vs. ~90% in top two nations,false,AMCompute GPU Financing Tracker; Communications Today (IndiaAI / GPU Rental Price Index); CoderLegion (Sovereign AI Empirical Stress-Test); Impact Lab Global (UN AI Fund Analysis)
+Multi-Tenant LoRA Unit Cost,$75/mo,vs. $200k+/mo isolated (13.3x cut),false,AMCompute GPU Financing Tracker; Communications Today (IndiaAI / GPU Rental Price Index); CoderLegion (Sovereign AI Empirical Stress-Test); Impact Lab Global (UN AI Fund Analysis)

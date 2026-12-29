@@ -1,0 +1,5 @@
+algorithm,minimum_size_bytes,maximum_size_bytes,source,notes
+ECDSA-256 (Classical ref.),64,64,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)","ECDSA is approximately 64 bytes, as shown in Table 2."
+ML-KEM (FIPS 203 keys),800,1568,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)","ECDSA is approximately 64 bytes, as shown in Table 2."
+ML-DSA (FIPS 204 sigs),2420,4627,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)","ECDSA is approximately 64 bytes, as shown in Table 2."
+SLH-DSA (FIPS 205 sigs),7900,49900,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)","ECDSA is approximately 64 bytes, as shown in Table 2."

@@ -1,0 +1,4 @@
+stage_order,stage,stem_benchmark_accuracy_pct,source
+1,Pre-Unlearning STEM Baseline,55,ICML 2026 / Modulai RTT; Table 3 & Introduction
+2,After Approximate Unlearning,33,ICML 2026 / Modulai RTT; Table 3 & Introduction
+3,After 2-Epoch Fine-Tuning (RTT),46,ICML 2026 / Modulai RTT; Table 3 & Introduction

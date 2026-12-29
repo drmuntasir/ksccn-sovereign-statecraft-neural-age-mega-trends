@@ -1,0 +1,6 @@
+entity,financing,amount_usd_billion,first_investment_grade_a3,structure,source,notes
+Anthropic,"Equipment Lease, Oct 2026",63,false,"Equipment lease closed Oct 26, 2026. Largest single GPU-backed private financing on record.",AMCompute GPU Financing Tracker,Closed through December 2026; headline commitments including undrawn credit.
+xAI,Compute Financing,40,false,Headline GPU-backed compute debt commitment secured on compute hardware.,AMCompute GPU Financing Tracker,Closed through December 2026; headline commitments including undrawn credit.
+Anthropic,"Apollo / Blackstone, Jun 2026",35,false,Private infrastructure credit facility closed Jun 2026.,AMCompute GPU Financing Tracker,Closed through December 2026; headline commitments including undrawn credit.
+Firmus,GPU-Backed Financing,10,false,Closed GPU-backed compute infrastructure debt facility.,AMCompute GPU Financing Tracker,Closed through December 2026; headline commitments including undrawn credit.
+CoreWeave,"First IG A3 Rated, Mar 2026",8.5,true,First investment-grade (A3) rated GPU-backed debt (Mar 2026). CoreWeave accounts for 8 of the top 25 deals.,AMCompute GPU Financing Tracker,Closed through December 2026; headline commitments including undrawn credit.

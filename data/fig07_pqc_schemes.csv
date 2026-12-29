@@ -1,0 +1,8 @@
+scheme,hardness_family,status_december_2026,ppqc_layering_role,source
+McEliece / HAWK,Goppa / Mod-LIP,Advised / Withdrawn,Exclude (Attrition),"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+FN-DSA (draft FIPS 206),Structured NTRU,Draft Pending,Freeze Until Final,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+FrodoKEM (ISO 18033-2),Unstructured LWE,ISO Amd 2:2026,15–30 yr Backup,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+HQC (plan FIPS 207),Code (Quasi-Cyclic),Selected Mar 2025,Agile Backup KEM,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+SLH-DSA (FIPS 205),Stateless Hash,Finalised Aug 2024,Orthogonal Root CA,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+ML-DSA (FIPS 204),Structured Lattice,Finalised Aug 2024,Enterprise Signing,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"
+ML-KEM (FIPS 203),Structured Lattice,Finalised Aug 2024,Primary Hybrid KEM,"Table 2 (NIST FIPS 203/204/205, HQC selection Mar 2025, ISO/IEC 18033-2 Amd 2:2026, BSI Sep 2026)"

@@ -1,0 +1,4 @@
+gpu,indiaai_inr_per_gpu_hour,global_median_inr_per_gpu_hour,discount_pct,inr_per_usd,source,notes
+NVIDIA H100,153,343,55.4,92.32,Communications Today (IndiaAI / GPU Rental Price Index),December 2026; pre-GST and pre-40% subsidy.
+NVIDIA H200,140,480,70.8,92.32,Communications Today (IndiaAI / GPU Rental Price Index),December 2026; pre-GST and pre-40% subsidy.
+NVIDIA B200,291,812,64.2,92.32,Communications Today (IndiaAI / GPU Rental Price Index),December 2026; pre-GST and pre-40% subsidy.

@@ -1,0 +1,1781 @@
+<!DOCTYPE html><html lang="en" data-theme="light"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function(){'use strict';function k(c){c=Number(c.replace(/px$/,""));return Number.isFinite(c)?c:0}var m=new Set("SCRIPT STYLE TEMPLATE LINK META NOSCRIPT".split(" "));function n(c){var a=[],b=e=>{for(let f of e.children)m.has(f.tagName.toUpperCase())||(window.getComputedStyle(f).display==="contents"?b(f):a.push(f))};b(c);return a};var p={scrollY:0,paddingBottom:0,borderBottomWidth:0},q=0,r=0;
+function t(c=!1){var a=document.body;var b=document.documentElement;b=Math.max(a.scrollHeight,a.offsetHeight,b.offsetHeight,b.scrollHeight);var e=!!window.__gdmMeasureContentHeight;if(e){var f=[];for(h of n(a)){var g=h.getBoundingClientRect();let l=window.getComputedStyle(h);(l.position==="absolute"||l.position==="fixed")&&g.width<=1&&g.height<=1||f.push({bottom:g.bottom,width:g.width,height:g.height,marginBottom:k(l.marginBottom),h:l.position==="fixed"})}var h=f}else h=[];e?(a=window.getComputedStyle(a),
+a={scrollY:window.scrollY||0,paddingBottom:k(a.paddingBottom),borderBottomWidth:k(a.borderBottomWidth)}):a=p;if(e){e=a.paddingBottom===0&&a.borderBottomWidth===0;f=0;g=!1;for(var d of h){if(d.h)continue;if(d.width===0&&d.height===0)continue;h=d.bottom+(e?0:d.marginBottom);if(!g||h>f)f=h,g=!0}g&&(d=Math.ceil(f+a.scrollY+a.paddingBottom+a.borderBottomWidth),b=d>0?d:b)}d=document.documentElement.scrollWidth||document.body.scrollWidth;b>0&&d>0&&(c||b!==q||d!==r)&&(q=b,r=d,window.parent.postMessage({type:"contentDimensions",
+height:b,width:d},"*"))}var u=0;function v(){u||(u=typeof window.requestAnimationFrame==="function"?window.requestAnimationFrame(()=>{u=0;t()}):setTimeout(()=>{u=0;t()},16))}
+window.addEventListener("load",()=>{t(!0);setTimeout(()=>{t(!0)},500);if(window.ResizeObserver){let c=new WeakSet,a=new ResizeObserver(()=>{t()}),b=()=>{c.has(document.body)||(c.add(document.body),a.observe(document.body));for(let e of n(document.body))c.has(e)||(c.add(e),a.observe(e))};b();(new MutationObserver(()=>{b();v()})).observe(document.body,{attributes:!0,childList:!0,subtree:!0})}else(new MutationObserver(v)).observe(document.body,{attributes:!0,childList:!0,subtree:!0,characterData:!0})});}).call(this);
+</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script><script data-bard-client-injected="true">((function(theme) {
+    function applyTheme(theme) {
+      const root = document.querySelector(':root');
+      if (root) {
+        root.dataset['theme'] = theme;
+      }
+    }
+
+    // Listen for messages from the parent window.
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === 'APPLY_THEME' && (event.data.theme === "light" || event.data.theme === "dark")) {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    if (theme) {
+      applyTheme(theme);
+    }
+  }))("light")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warm-Water Liquid Cooling Cuts Sovereign AI Factory Power by 30.9% and Shields Against Hormuz LNG Shocks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --surface-subtle: #F8F9FA;
+    --text: #1B1C1D;
+    --text-strong: #111111;
+    --text-secondary: #575B5F;
+    --line: #C4C7C5;
+    --grid: #E3E5E4;
+    --card-border: #E0E3E1;
+    --tooltip-bg: #1B1C1D;
+    --tooltip-text: #FFFFFF;
+    --tooltip-muted: #C4C7C5;
+
+    --cyan: #12B5CB;
+    --tangerine: #FA903E;
+    --mint: #81C995;
+    --mint-fill: rgba(129, 201, 149, 0.22);
+    --mint-text: #111111;
+    --red: #D93025;
+    --blue: #1A73E8;
+    --link: #1A73E8;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141414;
+      --surface-subtle: #1D1F20;
+      --text: #FFFFFF;
+      --text-strong: #FFFFFF;
+      --text-secondary: #A2A9B0;
+      --line: #4A5050;
+      --grid: #2C3030;
+      --card-border: #333738;
+      --tooltip-bg: #26292B;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #A2A9B0;
+      --mint-fill: rgba(129, 201, 149, 0.18);
+      --link: #8AB4F8;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #141414;
+    --surface-subtle: #1D1F20;
+    --text: #FFFFFF;
+    --text-strong: #FFFFFF;
+    --text-secondary: #A2A9B0;
+    --line: #4A5050;
+    --grid: #2C3030;
+    --card-border: #333738;
+    --tooltip-bg: #26292B;
+    --tooltip-text: #FFFFFF;
+    --tooltip-muted: #A2A9B0;
+    --mint-fill: rgba(129, 201, 149, 0.18);
+    --link: #8AB4F8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  .container {
+    max-width: 800px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 16px 16px 18px;
+  }
+
+  /* Title */
+  .viz-title {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--text-strong);
+    letter-spacing: -0.015em;
+    margin-bottom: 16px;
+  }
+
+  /* Tier 1: KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+
+  .kpi-card {
+    background: var(--surface-subtle);
+    border: 1px solid var(--card-border);
+    border-top-width: 3px;
+    border-radius: 6px;
+    padding: 10px 11px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .kpi-card.accent-red { border-top-color: var(--red); }
+  .kpi-card.accent-cyan { border-top-color: var(--cyan); }
+  .kpi-card.accent-blue { border-top-color: var(--blue); }
+  .kpi-card.accent-slate { border-top-color: var(--text-secondary); }
+
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    line-height: 1.25;
+    margin-bottom: 6px;
+  }
+
+  .kpi-value {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--text-strong);
+    margin-bottom: 4px;
+  }
+
+  .kpi-card.accent-red .kpi-value { color: var(--red); }
+  .kpi-card.accent-cyan .kpi-value { color: var(--cyan); }
+
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Chart Tiers */
+  .tier-section {
+    margin-bottom: 22px;
+  }
+
+  .tier-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .tier-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-strong);
+    letter-spacing: -0.01em;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend-swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .legend-pill {
+    display: inline-block;
+    background: var(--mint);
+    color: var(--mint-text);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+    line-height: 1.3;
+  }
+
+  .chart-wrap {
+    width: 100%;
+    position: relative;
+  }
+
+  .chart-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .svg-text {
+    font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .interactive-target {
+    cursor: pointer;
+  }
+
+  .interactive-target:hover .bar-shape {
+    filter: brightness(1.07);
+  }
+
+  /* Chart internal footer note */
+  .chart-note {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    padding-top: 10px;
+    border-top: 1px solid var(--grid);
+    margin-top: 4px;
+    margin-bottom: 14px;
+  }
+
+  /* Caption & Sources */
+  .viz-caption {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.5;
+    margin-bottom: 8px;
+  }
+
+  .viz-caption b {
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
+  .viz-sources {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+
+  .viz-sources a {
+    color: var(--link);
+    text-decoration: none;
+  }
+
+  .viz-sources a:hover {
+    text-decoration: underline;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-text);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.4;
+    max-width: 280px;
+    opacity: 0;
+    visibility: hidden;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  }
+
+  .tooltip.visible {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .tt-title {
+    font-weight: 700;
+    font-size: 12.5px;
+    margin-bottom: 5px;
+    color: #FFFFFF;
+  }
+
+  .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 2px;
+  }
+
+  .tt-label {
+    color: var(--tooltip-muted);
+  }
+
+  .tt-val {
+    font-weight: 700;
+    color: #FFFFFF;
+    text-align: right;
+  }
+
+  .tt-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.16);
+    margin: 6px 0;
+  }
+
+  .tt-pue-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 3px 10px;
+    font-size: 11px;
+    margin-top: 3px;
+  }
+
+  .tt-badge {
+    display: inline-block;
+    background: var(--mint);
+    color: #111111;
+    font-weight: 700;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    margin-top: 4px;
+  }
+
+  @media (max-width: 640px) {
+    .container {
+      padding: 12px 12px 16px;
+    }
+    .viz-title {
+      font-size: 17.5px;
+    }
+    .kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .kpi-value {
+      font-size: 18px;
+    }
+  }
+</style>
+</head>
+<body style="overflow: hidden;">
+<div class="container">
+  <h1 class="viz-title">Warm-Water Liquid Cooling Cuts Sovereign AI Factory Power by 30.9% and Shields Against Hormuz LNG Shocks</h1>
+
+  <!-- Tier 1: 4-Card KPI Strip -->
+  <div class="kpi-grid" aria-label="Key macroeconomic and engineering metrics">
+    <div class="kpi-card accent-red">
+      <div class="kpi-label">Bangladesh Energy Import Share</div>
+      <div class="kpi-value">62.5%</div>
+      <div class="kpi-sub">Outpaced efficiency 2.4:1</div>
+    </div>
+    <div class="kpi-card accent-cyan">
+      <div class="kpi-label">Annual Liquid Cooling Savings</div>
+      <div class="kpi-value">34,847 MWh</div>
+      <div class="kpi-sub">30.9% cut (1.45× Air/Liquid)</div>
+    </div>
+    <div class="kpi-card accent-blue">
+      <div class="kpi-label">Projected 2035 National DC Load</div>
+      <div class="kpi-value">2.76–3.79 TWh</div>
+      <div class="kpi-sub">2.7%–3.7% of 2026 grid</div>
+    </div>
+    <div class="kpi-card accent-slate">
+      <div class="kpi-label">BBIN 40 MW Hydro Share</div>
+      <div class="kpi-value">0.145%</div>
+      <div class="kpi-sub">Halted by Aug 2026 flood</div>
+    </div>
+  </div>
+
+  <!-- Tier 2: Horizontal Bar Comparison Chart -->
+  <section class="tier-section" aria-label="Annual gross electrical demand comparison">
+    <div class="tier-header">
+      <h2 class="tier-title">10 MW IT Factory Steady-State Gross Electrical Demand (MWh/Year)</h2>
+    </div>
+    <div class="chart-wrap" id="electricity-chart"><svg viewBox="0 0 637 154" width="637" height="154" role="img" aria-label="Horizontal bar chart comparing 77,894 MWh for warm-water liquid cooling versus 112,741 MWh for legacy tropical air cooling, saving 34,847 MWh or 30.9% annually."><line x1="212" y1="32" x2="212" y2="124" stroke="#C4C7C5" stroke-width="1"></line><text x="212" y="140" text-anchor="start" fill="#575B5F" font-size="11" class="svg-text">0</text><line x1="289.11538461538464" y1="32" x2="289.11538461538464" y2="124" stroke="#E3E5E4" stroke-width="1"></line><text x="289.11538461538464" y="140" text-anchor="middle" fill="#575B5F" font-size="11" class="svg-text">25k</text><line x1="366.2307692307692" y1="32" x2="366.2307692307692" y2="124" stroke="#E3E5E4" stroke-width="1"></line><text x="366.2307692307692" y="140" text-anchor="middle" fill="#575B5F" font-size="11" class="svg-text">50k</text><line x1="443.3461538461538" y1="32" x2="443.3461538461538" y2="124" stroke="#E3E5E4" stroke-width="1"></line><text x="443.3461538461538" y="140" text-anchor="middle" fill="#575B5F" font-size="11" class="svg-text">75k</text><line x1="520.4615384615385" y1="32" x2="520.4615384615385" y2="124" stroke="#E3E5E4" stroke-width="1"></line><text x="520.4615384615385" y="140" text-anchor="middle" fill="#575B5F" font-size="11" class="svg-text">100k</text><line x1="597.5769230769231" y1="32" x2="597.5769230769231" y2="124" stroke="#E3E5E4" stroke-width="1"></line><text x="597.5769230769231" y="140" text-anchor="middle" fill="#575B5F" font-size="11" class="svg-text">125k</text><text x="613" y="152" text-anchor="end" fill="#575B5F" font-size="10.5" class="svg-text">MWh / year</text><g class="interactive-target"><rect x="452.2730307692308" y="40" width="107.4895923076923" height="34" fill="rgba(129, 201, 149, 0.22)" stroke="#81C995" stroke-width="1.25" stroke-dasharray="4,3" rx="3"></rect><line x1="559.7626230769231" y1="74" x2="559.7626230769231" y2="94" stroke="#81C995" stroke-width="1.25" stroke-dasharray="3,3"></line><path d="M 453.2730307692308 38 L 453.2730307692308 33 L 558.7626230769231 33 L 558.7626230769231 38" fill="none" stroke="#81C995" stroke-width="1.5"></path><rect x="434.01782692307694" y="9" width="144" height="20" rx="10" fill="#81C995"></rect><text x="506.01782692307694" y="22.5" text-anchor="middle" fill="#111111" font-size="11" font-weight="700" class="svg-text">−34,847 MWh (−30.9%)</text></g><g class="interactive-target"><text x="200" y="54" text-anchor="end" fill="#111111" font-size="12.5" font-weight="700" class="svg-text">Warm-Water Liquid Cooling</text><text x="200" y="69" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">Implied PUE 1.11–1.19</text><rect x="212" y="40" width="240.2730307692308" height="34" rx="3" fill="#12B5CB" class="bar-shape"></rect><text x="460.2730307692308" y="61.5" text-anchor="start" fill="#111111" font-size="12.5" font-weight="700" class="svg-text">77,894 MWh</text></g><g class="interactive-target"><text x="200" y="108" text-anchor="end" fill="#111111" font-size="12.5" font-weight="700" class="svg-text">Legacy Tropical Air Cooling</text><text x="200" y="123" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">Implied PUE 1.61–1.72</text><rect x="212" y="94" width="347.7626230769231" height="34" rx="3" fill="#FA903E" class="bar-shape"></rect><text x="551.7626230769231" y="115.5" text-anchor="end" fill="#111111" font-size="12.5" font-weight="700" class="svg-text">112,741 MWh</text></g></svg></div>
+  </section>
+
+  <!-- Tier 3: Grouped Vertical Bar Chart -->
+  <section class="tier-section" aria-label="Marginal imported LNG fuel cost sensitivity">
+    <div class="tier-header">
+      <h2 class="tier-title">Marginal Annual Imported LNG Fuel Cost Sensitivity (USD Millions/Year, CCGT 7.0 MMBtu/MWh)</h2>
+    </div>
+    <div class="legend" aria-label="Chart legend">
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--cyan);"></span>
+        <span>Warm-Water Liquid Cooling</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch" style="background: var(--tangerine);"></span>
+        <span>Legacy Tropical Air Cooling</span>
+      </span>
+      <span class="legend-item">
+        <span class="legend-pill">Saves $X.XXM/yr</span>
+        <span>Annual FX Outflow Averted</span>
+      </span>
+    </div>
+    <div class="chart-wrap" id="lng-chart"><svg viewBox="0 0 637 318" width="637" height="318" role="img" aria-label="Grouped vertical bar chart showing marginal annual LNG fuel cost across three 2026 price regimes: $10, $16.50, and $28 per MMBtu, saving $2.44M, $4.02M, and $6.83M per year."><line x1="48" y1="272" x2="619" y2="272" stroke="#C4C7C5" stroke-width="1"></line><text x="40" y="276" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$0M</text><line x1="48" y1="226" x2="619" y2="226" stroke="#E3E5E4" stroke-width="1"></line><text x="40" y="230" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$5M</text><line x1="48" y1="180" x2="619" y2="180" stroke="#E3E5E4" stroke-width="1"></line><text x="40" y="184" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$10M</text><line x1="48" y1="134" x2="619" y2="134" stroke="#E3E5E4" stroke-width="1"></line><text x="40" y="138" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$15M</text><line x1="48" y1="88" x2="619" y2="88" stroke="#E3E5E4" stroke-width="1"></line><text x="40" y="92" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$20M</text><line x1="48" y1="42" x2="619" y2="42" stroke="#E3E5E4" stroke-width="1"></line><text x="40" y="46" text-anchor="end" fill="#575B5F" font-size="11" class="svg-text">$25M</text><g class="interactive-target"><rect x="52" y="10" width="182.33333333333334" height="264" fill="transparent"></rect><rect x="86.77666666666667" y="221.86" width="51.39000000000001" height="50.139999999999986" rx="3" fill="#12B5CB" class="bar-shape"></rect><rect x="148.16666666666669" y="199.412" width="51.39000000000001" height="72.588" rx="3" fill="#FA903E" class="bar-shape"></rect><text x="112.47166666666668" y="215.86" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$5.45M</text><text x="173.86166666666668" y="193.412" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$7.89M</text><line x1="143.16666666666669" y1="176.412" x2="143.16666666666669" y2="181.412" stroke="#81C995" stroke-width="1.25" stroke-dasharray="2,2"></line><rect x="86.16666666666669" y="155.412" width="114" height="21" rx="10.5" fill="#81C995"></rect><text x="143.16666666666669" y="169.412" text-anchor="middle" fill="#111111" font-size="11" font-weight="700" class="svg-text">Saves $2.44M/yr</text><text x="143.16666666666669" y="290" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">Pre-Shock Baseline</text><text x="143.16666666666669" y="306" text-anchor="middle" fill="#575B5F" font-size="11.5" class="svg-text">$10/MMBtu</text></g><g class="interactive-target"><rect x="242.33333333333334" y="10" width="182.33333333333334" height="264" fill="transparent"></rect><rect x="277.11" y="189.2" width="51.39000000000001" height="82.80000000000001" rx="3" fill="#12B5CB" class="bar-shape"></rect><rect x="338.5" y="152.216" width="51.39000000000001" height="119.78399999999999" rx="3" fill="#FA903E" class="bar-shape"></rect><text x="302.805" y="183.2" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$9.00M</text><text x="364.195" y="146.216" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$13.02M</text><line x1="333.5" y1="129.216" x2="333.5" y2="134.216" stroke="#81C995" stroke-width="1.25" stroke-dasharray="2,2"></line><rect x="276.5" y="108.21600000000001" width="114" height="21" rx="10.5" fill="#81C995"></rect><text x="333.5" y="122.21600000000001" text-anchor="middle" fill="#111111" font-size="11" font-weight="700" class="svg-text">Saves $4.02M/yr</text><text x="333.5" y="290" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">Post-Hormuz Spot Avg</text><text x="333.5" y="306" text-anchor="middle" fill="#575B5F" font-size="11.5" class="svg-text">$16.50/MMBtu</text></g><g class="interactive-target"><rect x="432.6666666666667" y="10" width="182.33333333333334" height="264" fill="transparent"></rect><rect x="467.4433333333334" y="131.516" width="51.39000000000001" height="140.484" rx="3" fill="#12B5CB" class="bar-shape"></rect><rect x="528.8333333333334" y="68.68" width="51.39000000000001" height="203.32" rx="3" fill="#FA903E" class="bar-shape"></rect><text x="493.1383333333334" y="125.51599999999999" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$15.27M</text><text x="554.5283333333334" y="62.68000000000001" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">$22.10M</text><line x1="523.8333333333334" y1="45.68000000000001" x2="523.8333333333334" y2="50.68000000000001" stroke="#81C995" stroke-width="1.25" stroke-dasharray="2,2"></line><rect x="466.83333333333337" y="24.680000000000007" width="114" height="21" rx="10.5" fill="#81C995"></rect><text x="523.8333333333334" y="38.68000000000001" text-anchor="middle" fill="#111111" font-size="11" font-weight="700" class="svg-text">Saves $6.83M/yr</text><text x="523.8333333333334" y="290" text-anchor="middle" fill="#111111" font-size="12" font-weight="700" class="svg-text">Wartime Spot Spike</text><text x="523.8333333333334" y="306" text-anchor="middle" fill="#575B5F" font-size="11.5" class="svg-text">$28/MMBtu</text></g></svg></div>
+  </section>
+
+  <div class="chart-note">
+    Note: Implied PUE ranges (1.11–1.19 for warm-water liquid cooling; 1.61–1.72 for legacy tropical air cooling) reflect 75%–80% IT load factors on 10 MW IT nameplate capacity (87,600 MWh/yr max IT). Marginal LNG fuel cost assumes a 7.0 MMBtu/MWh combined-cycle gas turbine (CCGT) heat rate.
+  </div>
+
+  <p class="viz-caption">
+    Modelled at 10 MW IT nameplate capacity, warm-water liquid cooling saves <b>34,847 MWh annually</b> (30.9%) over legacy tropical air cooling—mirroring the &gt;30% savings benchmarked in Singapore's August 2026 tropical liquid-cooling standard. If served by marginal imported LNG power (7.0 MMBtu/MWh CCGT heat rate), liquid cooling averts <b>USD 2.44 million to USD 6.83 million per year</b> in foreign-exchange outflows across 2026 fuel-price regimes.
+  </p>
+
+  <div class="viz-sources">
+    Data sources:
+    <a href="https://nepaleconomicforum.org/regional-cooperation-as-effective-descent-lessons-from-the-2026-bbin-experience/" target="_blank" rel="noopener noreferrer">Nepal Economic Forum</a>,
+    <a href="https://www.imda.gov.sg/resources/press-releases-factsheets-and-speeches/singapore-launches-worlds-first-liquid-cooling-standard-for-data-centres-in-tropical-climates" target="_blank" rel="noopener noreferrer">IMDA Singapore (SS 726:2026)</a>,
+    <a href="https://en.prothomalo.com/bangladesh/0gubem453f" target="_blank" rel="noopener noreferrer">Prothom Alo</a>,
+    <a href="https://cpd.org.bd/resources/2026/08/Navigating-Bangladeshs-Energy-Crisis.pdf" target="_blank" rel="noopener noreferrer">Centre for Policy Dialogue (CPD)</a>,
+    <a href="https://www.thedailystar.net/business/news/bangladeshs-lng-expansion-can-we-afford-the-bill-4290846" target="_blank" rel="noopener noreferrer">The Daily Star</a>.
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+
+<script>
+(function () {
+  // Theme synchronization with host page
+  window.addEventListener('message', function (event) {
+    if (event && event.data && (event.data.theme === 'light' || event.data.theme === 'dark')) {
+      document.documentElement.setAttribute('data-theme', event.data.theme);
+      renderAll();
+    }
+  });
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) {
+      mq.addEventListener('change', renderAll);
+    } else if (mq.addListener) {
+      mq.addListener(renderAll);
+    }
+  }
+
+  // Verified datasets
+  const electricityData = [
+    {
+      id: 'liquid',
+      labelMain: 'Warm-Water Liquid Cooling',
+      labelSub: 'Implied PUE 1.11–1.19',
+      mwh: 77894,
+      colorVar: '--cyan',
+      pueByLoad: [
+        { lf: '70% LF', pue: '1.27' },
+        { lf: '75% LF', pue: '1.19' },
+        { lf: '80% LF', pue: '1.11' },
+        { lf: '85% LF', pue: '1.05' }
+      ]
+    },
+    {
+      id: 'air',
+      labelMain: 'Legacy Tropical Air Cooling',
+      labelSub: 'Implied PUE 1.61–1.72',
+      mwh: 112741,
+      colorVar: '--tangerine',
+      pueByLoad: [
+        { lf: '70% LF', pue: '1.84' },
+        { lf: '75% LF', pue: '1.72' },
+        { lf: '80% LF', pue: '1.61' },
+        { lf: '85% LF', pue: '1.51' }
+      ]
+    }
+  ];
+
+  const lngData = [
+    {
+      regimeMain: 'Pre-Shock Baseline',
+      regimeSub: '$10/MMBtu',
+      price: 10,
+      liquidUsdM: 5.45,
+      airUsdM: 7.89,
+      fxSavedM: 2.44
+    },
+    {
+      regimeMain: 'Post-Hormuz Spot Avg',
+      regimeSub: '$16.50/MMBtu',
+      price: 16.5,
+      liquidUsdM: 9.00,
+      airUsdM: 13.02,
+      fxSavedM: 4.02
+    },
+    {
+      regimeMain: 'Wartime Spot Spike',
+      regimeSub: '$28/MMBtu',
+      price: 28,
+      liquidUsdM: 15.27,
+      airUsdM: 22.10,
+      fxSavedM: 6.83
+    }
+  ];
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, attrs, textContent) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const k in attrs) {
+        node.setAttribute(k, attrs[k]);
+      }
+    }
+    if (textContent !== undefined) {
+      node.textContent = textContent;
+    }
+    return node;
+  }
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function fmtNum(n) {
+    return n.toLocaleString('en-US');
+  }
+
+  // Tooltip handling
+  const tooltip = document.getElementById('tooltip');
+
+  function showTooltip(html, evt) {
+    tooltip.innerHTML = html;
+    tooltip.classList.add('visible');
+    moveTooltip(evt);
+  }
+
+  function moveTooltip(evt) {
+    const pad = 14;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = tooltip.getBoundingClientRect();
+    let x = evt.clientX + pad;
+    let y = evt.clientY - rect.height / 2;
+
+    if (x + rect.width > vw - 10) {
+      x = evt.clientX - rect.width - pad;
+    }
+    if (x < 10) x = 10;
+    if (y < 10) y = 10;
+    if (y + rect.height > vh - 10) {
+      y = vh - rect.height - 10;
+    }
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.classList.remove('visible');
+  }
+
+  function electricityTooltipHTML(d) {
+    const pueItems = d.pueByLoad
+      .map(p => `<div><span class="tt-label">${p.lf}:</span> <span class="tt-val">${p.pue}</span></div>`)
+      .join('');
+    return `
+      <div class="tt-title">${d.labelMain}</div>
+      <div class="tt-row"><span class="tt-label">Annual Gross Power</span><span class="tt-val">${fmtNum(d.mwh)} MWh/yr</span></div>
+      <div class="tt-row"><span class="tt-label">CCGT Gas Needed</span><span class="tt-val">${fmtNum(d.mwh * 7)} MMBtu/yr</span></div>
+      <div class="tt-divider"></div>
+      <div class="tt-label" style="font-size:11px;margin-bottom:2px;">Implied PUE (10 MW IT Nameplate)</div>
+      <div class="tt-pue-grid">${pueItems}</div>
+      <div class="tt-divider"></div>
+      <div class="tt-row"><span class="tt-label">Liquid Cooling Savings</span><span class="tt-val">34,847 MWh/yr (−30.9%)</span></div>
+      <div class="tt-badge">Averts $2.44M–$6.83M/yr FX</div>
+    `;
+  }
+
+  function lngTooltipHTML(d) {
+    return `
+      <div class="tt-title">${d.regimeMain} (${d.regimeSub})</div>
+      <div class="tt-row"><span class="tt-label">Liquid Cooling (77,894 MWh)</span><span class="tt-val">$${d.liquidUsdM.toFixed(2)}M/yr</span></div>
+      <div class="tt-row"><span class="tt-label">Air Cooling (112,741 MWh)</span><span class="tt-val">$${d.airUsdM.toFixed(2)}M/yr</span></div>
+      <div class="tt-divider"></div>
+      <div class="tt-row"><span class="tt-label">Power Saved</span><span class="tt-val">34,847 MWh/yr (−30.9%)</span></div>
+      <div class="tt-row"><span class="tt-label">Annual FX Saved</span><span class="tt-val">$${d.fxSavedM.toFixed(2)}M/yr</span></div>
+      <div class="tt-badge">Saves $${d.fxSavedM.toFixed(2)}M/yr in LNG FX</div>
+    `;
+  }
+
+  // Render Tier 2: Horizontal Bar Chart
+  function renderElectricityChart() {
+    const container = document.getElementById('electricity-chart');
+    const width = Math.max(300, Math.floor(container.clientWidth || 768));
+    const isNarrow = width < 560;
+
+    const cText = cssVar('--text-strong');
+    const cSec = cssVar('--text-secondary');
+    const cGrid = cssVar('--grid');
+    const cLine = cssVar('--line');
+    const cCyan = cssVar('--cyan');
+    const cTang = cssVar('--tangerine');
+    const cMint = cssVar('--mint');
+    const cMintFill = cssVar('--mint-fill');
+    const cMintText = cssVar('--mint-text');
+
+    const maxVal = 130000;
+    const ticks = [0, 25000, 50000, 75000, 100000, 125000];
+
+    let leftPad, rightPad, topPad, bottomPad, barH, rowGap, height;
+    if (isNarrow) {
+      leftPad = 4;
+      rightPad = 14;
+      topPad = 42;
+      bottomPad = 32;
+      barH = 28;
+      rowGap = 44;
+      height = topPad + barH * 2 + rowGap + bottomPad + 24;
+    } else {
+      leftPad = 212;
+      rightPad = 24;
+      topPad = 36;
+      bottomPad = 30;
+      barH = 34;
+      rowGap = 20;
+      height = topPad + barH * 2 + rowGap + bottomPad;
+    }
+
+    const plotW = width - leftPad - rightPad;
+    const xScale = v => leftPad + (v / maxVal) * plotW;
+
+    const svg = el('svg', {
+      viewBox: `0 0 ${width} ${height}`,
+      width: width,
+      height: height,
+      role: 'img',
+      'aria-label': 'Horizontal bar chart comparing 77,894 MWh for warm-water liquid cooling versus 112,741 MWh for legacy tropical air cooling, saving 34,847 MWh or 30.9% annually.'
+    });
+
+    const plotTop = isNarrow ? topPad : topPad - 4;
+    const plotBottom = height - bottomPad;
+
+    // Gridlines and X ticks
+    ticks.forEach(t => {
+      const x = xScale(t);
+      svg.appendChild(el('line', {
+        x1: x, y1: plotTop, x2: x, y2: plotBottom,
+        stroke: t === 0 ? cLine : cGrid,
+        'stroke-width': 1
+      }));
+      const label = t === 0 ? '0' : (t / 1000) + 'k';
+      svg.appendChild(el('text', {
+        x: x, y: plotBottom + 16,
+        'text-anchor': t === 0 ? 'start' : 'middle',
+        fill: cSec,
+        'font-size': 11,
+        class: 'svg-text'
+      }, label));
+    });
+
+    // Axis unit label
+    svg.appendChild(el('text', {
+      x: width - rightPad,
+      y: plotBottom + 28,
+      'text-anchor': 'end',
+      fill: cSec,
+      'font-size': 10.5,
+      class: 'svg-text'
+    }, 'MWh / year'));
+
+    const y0 = isNarrow ? topPad + 20 : topPad + 4;
+    const y1 = isNarrow ? y0 + barH + rowGap : y0 + barH + rowGap;
+
+    const xLiqEnd = xScale(77894);
+    const xAirEnd = xScale(112741);
+
+    // Shaded savings zone on Row 1 (between 77,894 and 112,741)
+    const savingsGroup = el('g', { class: 'interactive-target' });
+    savingsGroup.appendChild(el('rect', {
+      x: xLiqEnd,
+      y: y0,
+      width: Math.max(0, xAirEnd - xLiqEnd),
+      height: barH,
+      fill: cMintFill,
+      stroke: cMint,
+      'stroke-width': 1.25,
+      'stroke-dasharray': '4,3',
+      rx: 3
+    }));
+
+    // Dashed vertical reference line connecting Air bar end up to Liquid row
+    savingsGroup.appendChild(el('line', {
+      x1: xAirEnd,
+      y1: y0 + barH,
+      x2: xAirEnd,
+      y2: y1,
+      stroke: cMint,
+      'stroke-width': 1.25,
+      'stroke-dasharray': '3,3'
+    }));
+
+    // Bracket above the savings zone
+    const bracketY = y0 - 7;
+    const midSaveX = (xLiqEnd + xAirEnd) / 2;
+    savingsGroup.appendChild(el('path', {
+      d: `M ${xLiqEnd + 1} ${y0 - 2} L ${xLiqEnd + 1} ${bracketY} L ${xAirEnd - 1} ${bracketY} L ${xAirEnd - 1} ${y0 - 2}`,
+      fill: 'none',
+      stroke: cMint,
+      'stroke-width': 1.5
+    }));
+
+    // Savings Pill
+    const pillText = '−34,847 MWh (−30.9%)';
+    const pillW = isNarrow ? 132 : 144;
+    const pillH = 20;
+    const clampedPillX = Math.min(width - rightPad - pillW, Math.max(leftPad, midSaveX - pillW / 2));
+    const pillY = bracketY - pillH - 4;
+
+    savingsGroup.appendChild(el('rect', {
+      x: clampedPillX,
+      y: pillY,
+      width: pillW,
+      height: pillH,
+      rx: 10,
+      fill: cMint
+    }));
+    savingsGroup.appendChild(el('text', {
+      x: clampedPillX + pillW / 2,
+      y: pillY + 13.5,
+      'text-anchor': 'middle',
+      fill: cMintText,
+      'font-size': isNarrow ? 10.5 : 11,
+      'font-weight': 700,
+      class: 'svg-text'
+    }, pillText));
+
+    savingsGroup.addEventListener('mouseenter', e => showTooltip(electricityTooltipHTML(electricityData[0]), e));
+    savingsGroup.addEventListener('mousemove', moveTooltip);
+    savingsGroup.addEventListener('mouseleave', hideTooltip);
+    svg.appendChild(savingsGroup);
+
+    // Draw the two horizontal bars
+    electricityData.forEach((d, i) => {
+      const y = i === 0 ? y0 : y1;
+      const barW = Math.max(2, xScale(d.mwh) - leftPad);
+      const barColor = i === 0 ? cCyan : cTang;
+
+      const g = el('g', { class: 'interactive-target' });
+
+      if (isNarrow) {
+        // Labels above bars on narrow mobile screens
+        g.appendChild(el('text', {
+          x: leftPad,
+          y: y - 6,
+          'text-anchor': 'start',
+          fill: cText,
+          'font-size': 12,
+          'font-weight': 700,
+          class: 'svg-text'
+        }, d.labelMain));
+
+        g.appendChild(el('text', {
+          x: width - rightPad,
+          y: y - 6,
+          'text-anchor': 'end',
+          fill: cText,
+          'font-size': 12,
+          'font-weight': 700,
+          class: 'svg-text'
+        }, fmtNum(d.mwh) + ' MWh'));
+
+        g.appendChild(el('text', {
+          x: leftPad,
+          y: y + barH + 13,
+          'text-anchor': 'start',
+          fill: cSec,
+          'font-size': 10.5,
+          class: 'svg-text'
+        }, d.labelSub));
+      } else {
+        // Right-aligned labels in left column on desktop
+        g.appendChild(el('text', {
+          x: leftPad - 12,
+          y: y + 14,
+          'text-anchor': 'end',
+          fill: cText,
+          'font-size': 12.5,
+          'font-weight': 700,
+          class: 'svg-text'
+        }, d.labelMain));
+
+        g.appendChild(el('text', {
+          x: leftPad - 12,
+          y: y + 29,
+          'text-anchor': 'end',
+          fill: cSec,
+          'font-size': 11,
+          class: 'svg-text'
+        }, d.labelSub));
+      }
+
+      // Bar rect
+      g.appendChild(el('rect', {
+        x: leftPad,
+        y: y,
+        width: barW,
+        height: barH,
+        rx: 3,
+        fill: barColor,
+        class: 'bar-shape'
+      }));
+
+      // Direct value label beside bar on desktop
+      if (!isNarrow) {
+        const valText = fmtNum(d.mwh) + ' MWh';
+        const valX = leftPad + barW + 8;
+        // Ensure Air label doesn't clip right edge
+        const fitsOutside = (valX + 82) <= (width - 2);
+        g.appendChild(el('text', {
+          x: fitsOutside ? valX : leftPad + barW - 8,
+          y: y + barH / 2 + 4.5,
+          'text-anchor': fitsOutside ? 'start' : 'end',
+          fill: fitsOutside ? cText : '#111111',
+          'font-size': 12.5,
+          'font-weight': 700,
+          class: 'svg-text'
+        }, valText));
+      }
+
+      g.addEventListener('mouseenter', e => showTooltip(electricityTooltipHTML(d), e));
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      svg.appendChild(g);
+    });
+
+    container.innerHTML = '';
+    container.appendChild(svg);
+  }
+
+  // Render Tier 3: Grouped Vertical Bar Chart
+  function renderLngChart() {
+    const container = document.getElementById('lng-chart');
+    const width = Math.max(300, Math.floor(container.clientWidth || 768));
+    const isNarrow = width < 520;
+
+    const cText = cssVar('--text-strong');
+    const cSec = cssVar('--text-secondary');
+    const cGrid = cssVar('--grid');
+    const cLine = cssVar('--line');
+    const cCyan = cssVar('--cyan');
+    const cTang = cssVar('--tangerine');
+    const cMint = cssVar('--mint');
+    const cMintText = cssVar('--mint-text');
+
+    const maxVal = 25;
+    const ticks = [0, 5, 10, 15, 20, 25];
+
+    const leftPad = isNarrow ? 38 : 48;
+    const rightPad = isNarrow ? 10 : 18;
+    const topPad = 42;
+    const bottomPad = 46;
+    const plotH = isNarrow ? 210 : 230;
+    const height = topPad + plotH + bottomPad;
+    const plotW = width - leftPad - rightPad;
+
+    const yScale = v => topPad + plotH - (v / maxVal) * plotH;
+
+    const svg = el('svg', {
+      viewBox: `0 0 ${width} ${height}`,
+      width: width,
+      height: height,
+      role: 'img',
+      'aria-label': 'Grouped vertical bar chart showing marginal annual LNG fuel cost across three 2026 price regimes: $10, $16.50, and $28 per MMBtu, saving $2.44M, $4.02M, and $6.83M per year.'
+    });
+
+    // Horizontal gridlines & Y ticks
+    ticks.forEach(t => {
+      const y = yScale(t);
+      svg.appendChild(el('line', {
+        x1: leftPad, y1: y, x2: width - rightPad, y2: y,
+        stroke: t === 0 ? cLine : cGrid,
+        'stroke-width': 1
+      }));
+      svg.appendChild(el('text', {
+        x: leftPad - 8,
+        y: y + 4,
+        'text-anchor': 'end',
+        fill: cSec,
+        'font-size': 11,
+        class: 'svg-text'
+      }, '$' + t + 'M'));
+    });
+
+    const groupW = plotW / lngData.length;
+    const barW = Math.min(isNarrow ? 34 : 58, Math.max(24, groupW * 0.27));
+    const innerGap = isNarrow ? 6 : 10;
+
+    lngData.forEach((d, idx) => {
+      const cx = leftPad + groupW * idx + groupW / 2;
+      const xLiq = cx - innerGap / 2 - barW;
+      const xAir = cx + innerGap / 2;
+
+      const yLiq = yScale(d.liquidUsdM);
+      const yAir = yScale(d.airUsdM);
+      const baseY = yScale(0);
+
+      const g = el('g', { class: 'interactive-target' });
+
+      // Invisible hit area for whole regime group
+      g.appendChild(el('rect', {
+        x: leftPad + groupW * idx + 4,
+        y: topPad - 32,
+        width: groupW - 8,
+        height: plotH + 34,
+        fill: 'transparent'
+      }));
+
+      // Liquid bar
+      g.appendChild(el('rect', {
+        x: xLiq,
+        y: yLiq,
+        width: barW,
+        height: Math.max(1, baseY - yLiq),
+        rx: 3,
+        fill: cCyan,
+        class: 'bar-shape'
+      }));
+
+      // Air bar
+      g.appendChild(el('rect', {
+        x: xAir,
+        y: yAir,
+        width: barW,
+        height: Math.max(1, baseY - yAir),
+        rx: 3,
+        fill: cTang,
+        class: 'bar-shape'
+      }));
+
+      // Direct value labels atop each bar
+      const valFontSize = isNarrow ? 10.5 : 12;
+      g.appendChild(el('text', {
+        x: xLiq + barW / 2,
+        y: yLiq - 6,
+        'text-anchor': 'middle',
+        fill: cText,
+        'font-size': valFontSize,
+        'font-weight': 700,
+        class: 'svg-text'
+      }, '$' + d.liquidUsdM.toFixed(2) + 'M'));
+
+      g.appendChild(el('text', {
+        x: xAir + barW / 2,
+        y: yAir - 6,
+        'text-anchor': 'middle',
+        fill: cText,
+        'font-size': valFontSize,
+        'font-weight': 700,
+        class: 'svg-text'
+      }, '$' + d.airUsdM.toFixed(2) + 'M'));
+
+      // Floating FX-saved delta pill above the pair
+      const pillLabel = isNarrow ? `−$${d.fxSavedM.toFixed(2)}M/yr` : `Saves $${d.fxSavedM.toFixed(2)}M/yr`;
+      const pillW = isNarrow ? 82 : 114;
+      const pillH = 21;
+      const pillY = Math.max(4, yAir - 44);
+
+      // Subtle dashed connector line from pill bottom to Air bar top value area
+      g.appendChild(el('line', {
+        x1: cx,
+        y1: pillY + pillH,
+        x2: cx,
+        y2: yAir - 18,
+        stroke: cMint,
+        'stroke-width': 1.25,
+        'stroke-dasharray': '2,2'
+      }));
+
+      g.appendChild(el('rect', {
+        x: cx - pillW / 2,
+        y: pillY,
+        width: pillW,
+        height: pillH,
+        rx: 10.5,
+        fill: cMint
+      }));
+
+      g.appendChild(el('text', {
+        x: cx,
+        y: pillY + 14,
+        'text-anchor': 'middle',
+        fill: cMintText,
+        'font-size': isNarrow ? 10 : 11,
+        'font-weight': 700,
+        class: 'svg-text'
+      }, pillLabel));
+
+      // X-axis regime labels (2 lines)
+      g.appendChild(el('text', {
+        x: cx,
+        y: baseY + 18,
+        'text-anchor': 'middle',
+        fill: cText,
+        'font-size': isNarrow ? 10.5 : 12,
+        'font-weight': 700,
+        class: 'svg-text'
+      }, isNarrow ? d.regimeMain.replace('Post-Hormuz Spot Avg', 'Post-Hormuz Avg').replace('Pre-Shock Baseline', 'Pre-Shock').replace('Wartime Spot Spike', 'Wartime Spike') : d.regimeMain));
+
+      g.appendChild(el('text', {
+        x: cx,
+        y: baseY + 34,
+        'text-anchor': 'middle',
+        fill: cSec,
+        'font-size': isNarrow ? 10 : 11.5,
+        class: 'svg-text'
+      }, d.regimeSub));
+
+      g.addEventListener('mouseenter', e => showTooltip(lngTooltipHTML(d), e));
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      svg.appendChild(g);
+    });
+
+    container.innerHTML = '';
+    container.appendChild(svg);
+  }
+
+  function renderAll() {
+    renderElectricityChart();
+    renderLngChart();
+  }
+
+  // Initial synchronous render
+  renderAll();
+
+  // Responsive redraw on resize
+  if (typeof ResizeObserver !== 'undefined') {
+    let lastW = 0;
+    const ro = new ResizeObserver(entries => {
+      const w = Math.floor(entries[0].contentRect.width);
+      if (w && Math.abs(w - lastW) > 4) {
+        lastW = w;
+        renderAll();
+      }
+    });
+    ro.observe(document.querySelector('.container'));
+  } else {
+    window.addEventListener('resize', renderAll);
+  }
+})();
+</script>
+
+</body></html>

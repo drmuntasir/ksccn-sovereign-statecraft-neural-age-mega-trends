@@ -1,0 +1,4 @@
+segment,plotted_share_pct,range_low_pct,range_high_pct,reported_share,source,notes
+"Top 5 Hardware Vendors (NVIDIA, Qualcomm, Intel, Apple, Samsung; 2025)",57.5,55,60,55%–60%,"Mordor Intelligence (2026) and Yole Group (2025/2026), as cited in Section 2 (Mega Trend 2)","For >60% and >90%, the plotted values are the reported thresholds; only lower bounds are reported."
+TSMC Global Edge AI Chip Manufacturing,60.0,60,,>60%,"Mordor Intelligence (2026) and Yole Group (2025/2026), as cited in Section 2 (Mega Trend 2)","For >60% and >90%, the plotted values are the reported thresholds; only lower bounds are reported."
+Arm Mobile Processor Core Licensing,90.0,90,,>90%,"Mordor Intelligence (2026) and Yole Group (2025/2026), as cited in Section 2 (Mega Trend 2)","For >60% and >90%, the plotted values are the reported thresholds; only lower bounds are reported."
