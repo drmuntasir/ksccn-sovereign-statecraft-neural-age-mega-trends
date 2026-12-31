@@ -23,6 +23,8 @@ The PDF is the published file, byte for byte.
 
 **Companion paper:** This paper is a companion to **[Ten Mega Predictions for Technology: A KSCCN foresight paper drawn from the author's enquiries across sovereign AI, quantum security, trade, energy and cognitive statecraft](https://github.com/drmuntasir/ksccn-ten-mega-predictions-technology)** ([DOI 10.5281/zenodo.25754688](https://doi.org/10.5281/zenodo.25754688)).
 
+**Related papers:** **[Ten Mega Predictions for Technology: A KSCCN foresight paper drawn from the author's enquiries across sovereign AI, quantum security, trade, energy and cognitive statecraft](https://github.com/drmuntasir/ksccn-ten-mega-predictions-technology)** ([DOI 10.5281/zenodo.25754688](https://doi.org/10.5281/zenodo.25754688)); **[Ten Mega Trends in Modern Warcraft for 2027: A KSCCN Foresight Paper on Multi-Domain Warfare, Algorithmic Doctrine, and Sovereign Resilience](https://github.com/drmuntasir/ksccn-ten-mega-trends-modern-warcraft-2027)** ([DOI 10.5281/zenodo.25819033](https://doi.org/10.5281/zenodo.25819033)).
+
 ## Contents
 
 | Path | Description |
